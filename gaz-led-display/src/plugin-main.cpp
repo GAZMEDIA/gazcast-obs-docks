@@ -1,0 +1,349 @@
+/*
+GAZ LED Display for OBS
+Copyright (C) 2026 GAZ Media
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program. If not, see <https://www.gnu.org/licenses/>
+*/
+
+/*
+ * GAZ LED Display for OBS: a three-zone LED wall with its own canvas.
+ *
+ *  - led-canvas     the LED canvas and its "LED Wall" scene (saved with the scene collection)
+ *  - led-view       the LED Wall box beside Preview/Program, and the full-screen LED output
+ *  - led-workspace  Studio + LED / LED only / Studio only
+ *  - led-server     a local web server for the control panel and the wall's layers
+ *  - led-api        what the panel can ask for (obs-websocket-style calls)
+ *  - data/web       the control panel and the wall itself (HTML)
+ */
+
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <util/platform.h>
+#include <util/util.hpp>
+
+#include <plugin-support.h>
+
+#include "led-api.hpp"
+#include "led-canvas.hpp"
+#include "led-config.hpp"
+#include "led-server.hpp"
+#include "led-view.hpp"
+#include "led-workspace.hpp"
+#include "obs-browser/browser-panel.hpp"
+
+#include <QDockWidget>
+#include <QJsonObject>
+#include <QLabel>
+#include <QMainWindow>
+#include <QPointer>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <QWidget>
+
+OBS_DECLARE_MODULE()
+OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
+
+MODULE_EXPORT const char *obs_module_name(void)
+{
+	return "GAZ LED Display";
+}
+
+MODULE_EXPORT const char *obs_module_description(void)
+{
+	return "Three-zone LED wall with its own canvas, lyrics, templates, NDI and GazPresenter.";
+}
+
+namespace led {
+void RegisterFeedSource();
+void FeedRefreshPreview();
+} // namespace led
+
+namespace {
+
+constexpr const char *kControlDockId = "gaz-led-controls";
+
+QCef *g_cef = nullptr;
+QPointer<QWidget> g_controlsContainer;
+QPointer<QCefWidget> g_controlsBrowser;
+QPointer<led::LedPanel> g_panel;
+QPointer<QTimer> g_cefTimer;
+bool g_controlsAdded = false;
+bool g_loaded = false;
+bool g_shuttingDown = false;
+
+QString ControlsUrl()
+{
+	return QStringLiteral("http://127.0.0.1:%1/control.html?token=%2")
+		.arg(led::ServerPort())
+		.arg(QString::fromStdString(led::ConfigToken()));
+}
+
+/* ---------- the control panel dock (obs-browser) ---------- */
+
+void AttachControlsBrowser()
+{
+	if (!g_cef || !g_controlsContainer || g_controlsBrowser || !led::ServerPort())
+		return;
+	QCefWidget *browser = g_cef->create_widget(g_controlsContainer, ControlsUrl().toStdString(), nullptr);
+	if (!browser) {
+		obs_log(LOG_ERROR, "obs-browser could not make the control panel");
+		return;
+	}
+	browser->allowAllPopups(false);
+	for (QLabel *l : g_controlsContainer->findChildren<QLabel *>())
+		delete l;
+	g_controlsContainer->layout()->addWidget(browser);
+	g_controlsBrowser = browser;
+}
+
+void StartBrowserWhenReady()
+{
+	if (!g_cef)
+		return;
+	if (g_cef->init_browser()) {
+		AttachControlsBrowser();
+		return;
+	}
+	auto *timer = new QTimer();
+	timer->setInterval(100);
+	QObject::connect(timer, &QTimer::timeout, timer, [timer]() {
+		if (g_shuttingDown || (g_cef && g_cef->initialized())) {
+			timer->stop();
+			timer->deleteLater();
+			if (!g_shuttingDown)
+				AttachControlsBrowser();
+		}
+	});
+	g_cefTimer = timer;
+	timer->start();
+}
+
+void CreateControlsDock()
+{
+	auto *container = new QWidget();
+	container->setObjectName("gaz-led-controls-container");
+	container->setMinimumSize(320, 200);
+	container->setAttribute(Qt::WA_NativeWindow);
+	auto *layout = new QVBoxLayout(container);
+	layout->setContentsMargins(0, 0, 0, 0);
+	auto *label = new QLabel(QString::fromUtf8(obs_module_text(g_cef ? "Led.Loading" : "Led.NoBrowser")),
+				 container);
+	label->setAlignment(Qt::AlignCenter);
+	label->setWordWrap(true);
+	label->setMargin(12);
+	layout->addWidget(label);
+	g_controlsContainer = container;
+
+	/* added before OBS restores the window layout, so where you put it is remembered */
+	g_controlsAdded = obs_frontend_add_dock_by_id(kControlDockId, obs_module_text("Led.Controls.Dock"), container);
+	if (!g_controlsAdded) {
+		delete container;
+		g_controlsContainer = nullptr;
+	}
+}
+
+void ShowControls()
+{
+	if (!g_controlsContainer)
+		return;
+	for (QWidget *w = g_controlsContainer; w; w = w->parentWidget()) {
+		if (auto *dock = qobject_cast<QDockWidget *>(w)) {
+			dock->show();
+			dock->raise();
+			return;
+		}
+	}
+}
+
+/* ---------- the LED Wall box beside Preview / Program ---------- */
+
+void UpdatePanel()
+{
+	if (!g_panel)
+		return;
+	uint32_t w = 0, h = 0;
+	led::CanvasSize(w, h);
+	g_panel->SetCanvasLabel(w, h);
+	g_panel->SetOutputOpen(led::ProjectorOpen());
+}
+
+void ToggleOutput()
+{
+	if (led::ProjectorOpen()) {
+		led::CloseProjector();
+	} else {
+		obs_data_t *proj = obs_data_get_obj(led::Config(), "projector");
+		const int monitor = proj && obs_data_has_user_value(proj, "monitor") ? (int)obs_data_get_int(proj, "monitor")
+										      : -1;
+		obs_data_release(proj);
+		if (!led::OpenProjector(monitor))
+			led::OpenProjector(-1);
+	}
+	UpdatePanel();
+}
+
+void CreatePanel()
+{
+	if (g_panel)
+		return;
+	led::LedPanel::Actions actions;
+	actions.setWorkspace = [](const std::string &mode) { led::SetWorkspace(mode); };
+	actions.toggleOutput = []() { ToggleOutput(); };
+	actions.openControls = []() { ShowControls(); };
+	g_panel = new led::LedPanel(actions);
+	led::WorkspaceInstall(g_panel);
+	UpdatePanel();
+
+	/* keep the Output button right when the projector closes by itself (Esc) */
+	auto *timer = new QTimer(g_panel);
+	timer->setInterval(1000);
+	QObject::connect(timer, &QTimer::timeout, []() { UpdatePanel(); });
+	timer->start();
+}
+
+void RestoreProjector()
+{
+	obs_data_t *proj = obs_data_get_obj(led::Config(), "projector");
+	if (!proj)
+		return;
+	const bool open = obs_data_get_bool(proj, "open");
+	const int monitor = (int)obs_data_get_int(proj, "monitor");
+	obs_data_release(proj);
+	if (open && monitor >= 0)
+		led::OpenProjector(monitor);
+	UpdatePanel();
+}
+
+/* ---------- start and stop ---------- */
+
+void Shutdown()
+{
+	if (g_shuttingDown)
+		return;
+	g_shuttingDown = true;
+
+	/* remember whether the LED output was open, for next time */
+	obs_data_t *proj = obs_data_get_obj(led::Config(), "projector");
+	if (proj) {
+		obs_data_set_bool(proj, "open", led::ProjectorOpen());
+		obs_data_release(proj);
+	}
+	led::ConfigSave();
+
+	led::CloseProjector();
+	led::ApiDisconnectSignals();
+	led::WorkspaceRemove();
+	led::ServerStop();
+
+	if (g_cefTimer) {
+		g_cefTimer->stop();
+		delete g_cefTimer;
+	}
+	if (g_controlsBrowser)
+		g_controlsBrowser->closeBrowser();
+	if (g_controlsAdded) {
+		obs_frontend_remove_dock(kControlDockId);
+		g_controlsAdded = false;
+	}
+	delete g_cef;
+	g_cef = nullptr;
+
+	led::CanvasDetach();
+}
+
+void OnFrontendEvent(enum obs_frontend_event event, void *)
+{
+	switch (event) {
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		g_loaded = true;
+		led::CanvasAttach();
+		CreatePanel();
+		led::ApiConnectSignals();
+		led::FeedRefreshPreview();
+		RestoreProjector();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
+		/* OBS is about to free every scene and canvas */
+		led::CanvasDetach();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+		if (g_loaded) {
+			led::CanvasAttach();
+			led::ServerBroadcast("GazCanvasChanged", QJsonObject());
+			UpdatePanel();
+		}
+		break;
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED:
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED:
+		led::FeedRefreshPreview();
+		led::WorkspaceStudioModeChanged();
+		break;
+	case OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED:
+		led::FeedRefreshPreview();
+		break;
+	case OBS_FRONTEND_EVENT_EXIT:
+		Shutdown();
+		break;
+	default:
+		break;
+	}
+}
+
+} // namespace
+
+bool obs_module_load(void)
+{
+	led::RegisterFeedSource();
+	obs_log(LOG_INFO, "GAZ LED Display loaded (version %s)", PLUGIN_VERSION);
+	return true;
+}
+
+void obs_module_post_load(void)
+{
+	led::ConfigLoad();
+
+	BPtr<char> web = obs_module_file("web");
+	BPtr<char> webAbs = web ? os_get_abs_path_ptr(web) : nullptr;
+	const QString webRoot = QString::fromUtf8(webAbs ? webAbs.Get() : (web ? web.Get() : ""));
+	led::ServerStart(led::ConfigPort(), QString::fromStdString(led::ConfigToken()), webRoot,
+			 [](const QString &type, const QJsonObject &data) { return led::ApiCall(type, data); });
+
+	led::SetWorkspaceListener([](const std::string &mode) {
+		led::ServerBroadcast("GazWorkspaceChanged", QJsonObject{{"mode", QString::fromStdString(mode)}});
+	});
+
+	g_cef = obs_browser_init_panel();
+	if (!g_cef)
+		obs_log(LOG_WARNING, "obs-browser panels unavailable; the control panel shows a notice");
+	CreateControlsDock();
+	StartBrowserWhenReady();
+
+	obs_frontend_add_tools_menu_item(obs_module_text("Led.Menu.Output"), [](void *) { ToggleOutput(); }, nullptr);
+	obs_frontend_add_tools_menu_item(
+		obs_module_text("Led.Menu.StudioLed"), [](void *) { led::SetWorkspace("studio-led"); }, nullptr);
+	obs_frontend_add_tools_menu_item(
+		obs_module_text("Led.Menu.LedOnly"), [](void *) { led::SetWorkspace("led-only"); }, nullptr);
+	obs_frontend_add_tools_menu_item(
+		obs_module_text("Led.Menu.StudioOnly"), [](void *) { led::SetWorkspace("studio-only"); }, nullptr);
+
+	obs_frontend_add_event_callback(OnFrontendEvent, nullptr);
+}
+
+void obs_module_unload(void)
+{
+	if (!g_shuttingDown)
+		obs_frontend_remove_event_callback(OnFrontendEvent, nullptr);
+	obs_log(LOG_INFO, "GAZ LED Display unloaded");
+}

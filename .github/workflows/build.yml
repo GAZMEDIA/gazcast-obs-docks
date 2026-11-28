@@ -6,6 +6,10 @@ name: Build OBS plugin (GazCast docks)
 on:
   workflow_dispatch:
   push:
+    # GAZ LED Display has its own workflow (gaz-led-display.yml)
+    paths-ignore:
+      - "gaz-led-display/**"
+      - ".github/workflows/gaz-led-display.yml"
 
 # each build is also saved as a GitHub release people can download
 permissions:

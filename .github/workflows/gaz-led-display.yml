@@ -1,0 +1,113 @@
+name: Build GAZ LED Display for OBS
+
+# Builds the GAZ LED Display plugin (gaz-led-display/) for Windows x64 and its
+# one-file setup .exe (Inno Setup), then saves both as a GitHub release.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "gaz-led-display/**"
+      - ".github/workflows/gaz-led-display.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gaz-led-display-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: gaz-led-display
+    env:
+      BUILD_CONFIG: RelWithDebInfo
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read build spec
+        id: setup
+        run: |
+          $BuildSpec = Get-Content -Path buildspec.json -Raw | ConvertFrom-Json
+          "pluginName=$($BuildSpec.name)" >> $env:GITHUB_OUTPUT
+          "pluginVersion=$($BuildSpec.version)" >> $env:GITHUB_OUTPUT
+
+      # OBS sources, obs-deps and Qt6 (pinned in buildspec.json) land in .deps
+      - name: Cache OBS dependencies
+        uses: actions/cache@v4
+        with:
+          path: gaz-led-display/.deps
+          key: gaz-led-deps-windows-x64-${{ hashFiles('gaz-led-display/buildspec.json', 'gaz-led-display/cmake/common/buildspec_common.cmake', 'gaz-led-display/cmake/windows/buildspec.cmake') }}
+
+      - name: Configure
+        run: cmake --preset windows-ci-x64
+
+      - name: Build
+        run: cmake --build --preset windows-ci-x64 --config $env:BUILD_CONFIG --parallel -- /consoleLoggerParameters:Summary /noLogo
+
+      - name: Install into release/
+        run: cmake --install build_x64 --prefix release/$env:BUILD_CONFIG --config $env:BUILD_CONFIG
+
+      - name: Check output layout
+        run: |
+          $Name = '${{ steps.setup.outputs.pluginName }}'
+          $Root = "release/$env:BUILD_CONFIG/$Name"
+          foreach ($Path in @("$Root/bin/64bit/$Name.dll", "$Root/data/web/control.html", "$Root/data/web/display.html", "$Root/data/locale/en-US.ini")) {
+            if (-not (Test-Path $Path)) { throw "Missing $Path" }
+          }
+          Get-ChildItem -Recurse "release/$env:BUILD_CONFIG" | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Zip the plugin folder
+        run: |
+          $Name = '${{ steps.setup.outputs.pluginName }}'
+          $Version = '${{ steps.setup.outputs.pluginVersion }}'
+          Compress-Archive -Path "release/$env:BUILD_CONFIG/$Name" -DestinationPath "release/$Name-$Version-windows-x64.zip" -Force
+
+      # One setup .exe that copies the plugin to C:\ProgramData\obs-studio\plugins\gaz-led-display
+      - name: Build installer
+        run: |
+          $Name = '${{ steps.setup.outputs.pluginName }}'
+          $Version = '${{ steps.setup.outputs.pluginVersion }}'
+          $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $Iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Could not install Inno Setup" }
+          }
+          & $Iscc "/DAppVersion=$Version" "/DSourceDir=$PWD\release\$env:BUILD_CONFIG\$Name" "/DOutputDir=$PWD\release" installer\gaz-led-display.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Copy-Item "release/$Name-$Version-windows-x64-setup.exe" "release/GAZ-LED-Display-for-OBS-Setup.exe"
+          Get-Item release/*.exe | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: gaz-led-display-windows
+          path: |
+            gaz-led-display/release/GAZ-LED-Display-for-OBS-Setup.exe
+            gaz-led-display/release/${{ steps.setup.outputs.pluginName }}-${{ steps.setup.outputs.pluginVersion }}-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      # Builds of main are full releases; other branches make test prereleases.
+      - name: Save as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gaz-led-display-${{ github.run_number }}
+          name: ${{ github.ref == 'refs/heads/main' && format('GAZ LED Display for OBS {0}', steps.setup.outputs.pluginVersion) || format('GAZ LED Display test build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          body: |
+            **Install:** download `GAZ-LED-Display-for-OBS-Setup.exe`, close OBS, double-click it and follow the steps.
+            If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+            Needs OBS Studio 31.1 or newer (64-bit). The `.zip` is the same plugin for copying by hand into `C:\ProgramData\obs-studio\plugins\`.
+          files: |
+            gaz-led-display/release/GAZ-LED-Display-for-OBS-Setup.exe
+            gaz-led-display/release/${{ steps.setup.outputs.pluginName }}-${{ steps.setup.outputs.pluginVersion }}-windows-x64.zip

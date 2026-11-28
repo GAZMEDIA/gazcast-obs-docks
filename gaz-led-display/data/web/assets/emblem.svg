@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfc9c5"/></linearGradient>
+  </defs>
+  <path d="M200 20 L360 80 V230 C360 340 290 410 200 455 C110 410 40 340 40 230 V80 Z" fill="none" stroke="url(#g)" stroke-width="14"/>
+  <path d="M200 58 L328 106 V230 C328 318 272 376 200 414 C128 376 72 318 72 230 V106 Z" fill="rgba(255,255,255,.08)" stroke="url(#g)" stroke-width="4"/>
+  <polygon points="200,120 222,182 288,184 236,222 254,286 200,248 146,286 164,222 112,184 178,182" fill="url(#g)"/>
+  <text x="200" y="350" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="40" fill="#fff" letter-spacing="4">YOUR</text>
+  <text x="200" y="392" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="40" fill="#fff" letter-spacing="4">LOGO</text>
+</svg>
