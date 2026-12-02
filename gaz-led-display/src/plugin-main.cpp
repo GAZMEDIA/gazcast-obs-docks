@@ -49,8 +49,11 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QPointer>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <cstring>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
@@ -226,6 +229,62 @@ void RestoreProjector()
 	UpdatePanel();
 }
 
+/* ---------- keep the wall's layers pointed at the running server ---------- */
+
+/* The wall's browser layers load display.html from the local server. If the
+ * saved port was taken when OBS started, the server moved to the next free
+ * port and the saved layer URLs went stale (a white wall). Point every layer
+ * at the port and token in use now. */
+void RepairLayerUrls()
+{
+	const int port = led::ServerPort();
+	if (!port)
+		return;
+	struct Ctx {
+		int port;
+		QString token;
+		int fixed;
+	} ctx{port, QString::fromStdString(led::ConfigToken()), 0};
+
+	obs_enum_sources(
+		[](void *param, obs_source_t *source) {
+			auto *c = static_cast<Ctx *>(param);
+			const char *id = obs_source_get_unversioned_id(source);
+			if (!id || strcmp(id, "browser_source") != 0)
+				return true;
+			obs_data_t *settings = obs_source_get_settings(source);
+			const QUrl url(QString::fromUtf8(obs_data_get_string(settings, "url")));
+			const bool ours = (url.host() == "127.0.0.1" || url.host() == "localhost") &&
+					  url.path() == "/display.html" && QUrlQuery(url).hasQueryItem("token");
+			if (ours) {
+				QUrlQuery q(url);
+				const QString layer = q.queryItemValue("layer");
+				QUrlQuery nq;
+				if (!layer.isEmpty())
+					nq.addQueryItem("layer", layer);
+				nq.addQueryItem("token", c->token);
+				QUrl fixed;
+				fixed.setScheme("http");
+				fixed.setHost("127.0.0.1");
+				fixed.setPort(c->port);
+				fixed.setPath("/display.html");
+				fixed.setQuery(nq);
+				if (fixed != url) {
+					obs_data_t *upd = obs_data_create();
+					obs_data_set_string(upd, "url", fixed.toString(QUrl::FullyEncoded).toUtf8().constData());
+					obs_source_update(source, upd);
+					obs_data_release(upd);
+					c->fixed++;
+				}
+			}
+			obs_data_release(settings);
+			return true;
+		},
+		&ctx);
+	if (ctx.fixed)
+		obs_log(LOG_INFO, "pointed %d LED layer(s) at http://127.0.0.1:%d", ctx.fixed, port);
+}
+
 /* ---------- start and stop ---------- */
 
 void Shutdown()
@@ -269,6 +328,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 		g_loaded = true;
 		led::CanvasAttach();
+		RepairLayerUrls();
 		CreatePanel();
 		led::ApiConnectSignals();
 		led::FeedRefreshPreview();
@@ -281,6 +341,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 		if (g_loaded) {
 			led::CanvasAttach();
+			RepairLayerUrls();
 			led::ServerBroadcast("GazCanvasChanged", QJsonObject());
 			UpdatePanel();
 		}
