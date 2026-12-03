@@ -122,6 +122,7 @@
         gaz: { on: false, name: '', title: '', text: '', reference: '', blank: false, index: -1, count: 0 }
       },
       ndi: { outputName: 'LED Wall' },
+      partitions: threeParts(24),   // the wall's zones (see below)
       zones: {
         left: Object.assign(defaultZone('logo'), { title: '' }),
         center: Object.assign(defaultZone('title'), { title: 'WELCOME', subtitle: 'Live event' }),
@@ -141,39 +142,137 @@
     return out;
   }
 
-  // Settings from GAZ LED Display for OBS (or an older version) become this app's settings
-  function normalizeConfig(cfg) {
-    const c = deepMerge(defaultConfig(), cfg || {});
-    for (const k of ['left', 'center', 'right']) {
-      const z = c.zones[k];
+  // ---------- The wall's partitions (zones) ----------
+  // The wall is split into partitions you design: 1, 2, 3 … 20 of them, any sizes.
+  // Each is { id, name, x, y, w, h } in % of the wall inside the outer margin.
+  // The classic three keep the ids left / center / right, so older settings still fit.
+  const MAX_PARTS = 20;
+  const round = (v) => Math.round(v * 100) / 100;
+  function threeParts(side) {
+    const s = Math.min(45, Math.max(5, +side || 24));
+    return [
+      { id: 'left', name: 'Left', x: 0, y: 0, w: s, h: 100 },
+      { id: 'center', name: 'Centre', x: s, y: 0, w: round(100 - 2 * s), h: 100 },
+      { id: 'right', name: 'Right', x: round(100 - s), y: 0, w: s, h: 100 }
+    ];
+  }
+  let idSeq = 0;
+  function newPartId() { return 'p' + Date.now().toString(36) + (idSeq++).toString(36); }
+  // equal columns, with names that read well
+  function columns(n, widths) {
+    n = Math.max(1, Math.min(MAX_PARTS, Math.round(+n) || 1));
+    const ws = widths && widths.length === n ? widths : Array.from({ length: n }, () => 100 / n);
+    const sum = ws.reduce((a, b) => a + b, 0);
+    const names = n === 1 ? ['Full wall'] : n === 2 ? ['Left', 'Right'] : n === 3 ? ['Left', 'Centre', 'Right'] : null;
+    const ids = n === 3 ? ['left', 'center', 'right'] : null;
+    let x = 0;
+    return ws.map((w, i) => {
+      const part = { id: ids ? ids[i] : 'col' + (i + 1), name: names ? names[i] : 'Zone ' + (i + 1), x: round(x), y: 0, w: round(w * 100 / sum), h: 100 };
+      x += w * 100 / sum;
+      return part;
+    });
+  }
+  // ready-made walls for the designer
+  const WALLS = {
+    '1': { label: '1', make: () => columns(1) },
+    '2': { label: '2', make: () => columns(2) },
+    '3': { label: '3 (wide centre)', make: () => threeParts(24) },
+    '3eq': { label: '3 equal', make: () => columns(3) },
+    '4': { label: '4', make: () => columns(4) },
+    '5': { label: '5 (big centre)', make: () => columns(5, [12, 12, 52, 12, 12]) },
+    '6': { label: '6', make: () => columns(6) },
+    '8': { label: '8', make: () => columns(8) },
+    '10': { label: '10', make: () => columns(10) },
+    'grid4': { label: '2 × 2 grid', make: () => [
+      { id: 'tl', name: 'Top left', x: 0, y: 0, w: 50, h: 50 }, { id: 'tr', name: 'Top right', x: 50, y: 0, w: 50, h: 50 },
+      { id: 'bl', name: 'Bottom left', x: 0, y: 50, w: 50, h: 50 }, { id: 'br', name: 'Bottom right', x: 50, y: 50, w: 50, h: 50 }] },
+    'centre-stack': { label: 'Centre + top/bottom sides', make: () => [
+      { id: 'lt', name: 'Left top', x: 0, y: 0, w: 24, h: 50 }, { id: 'lb', name: 'Left bottom', x: 0, y: 50, w: 24, h: 50 },
+      { id: 'center', name: 'Centre', x: 24, y: 0, w: 52, h: 100 },
+      { id: 'rt', name: 'Right top', x: 76, y: 0, w: 24, h: 50 }, { id: 'rb', name: 'Right bottom', x: 76, y: 50, w: 24, h: 50 }] }
+  };
+  function cleanParts(list, side) {
+    let parts = Array.isArray(list) ? list : [];
+    const seen = new Set();
+    parts = parts.filter((p) => p && p.id && !seen.has(p.id) && seen.add(p.id)).slice(0, MAX_PARTS).map((p) => {
+      const x = Math.max(0, Math.min(99, +p.x || 0)), y = Math.max(0, Math.min(99, +p.y || 0));
+      return { id: String(p.id), name: String(p.name || 'Zone'), x, y, w: Math.max(1, Math.min(100 - x, +p.w || 1)), h: Math.max(1, Math.min(100 - y, +p.h || 1)) };
+    });
+    return parts.length ? parts : threeParts(side);
+  }
+  // settings for any partition that has none yet
+  function ensureZones(c) {
+    for (const p of c.partitions) {
+      if (!c.zones[p.id]) c.zones[p.id] = Object.assign(defaultZone('logo'), { title: '' });
+      const z = c.zones[p.id] = Object.assign(defaultZone(c.zones[p.id].mode || 'logo'), c.zones[p.id]);
       if (!MODES[z.mode]) z.mode = z.mode === 'obs' ? 'camera' : 'empty';
       if (z.lastMedia === 'obs') z.lastMedia = 'camera';
       delete z.obsSource;
     }
-    delete c.obsItems; delete c.sceneName; delete c.ndi;
     return c;
   }
 
+  // Settings from GAZ LED Display for OBS (or an older version) become this app's settings
+  function normalizeConfig(cfg) {
+    const c = deepMerge(defaultConfig(), cfg || {});
+    c.partitions = cleanParts(cfg && cfg.partitions, c.layout.side);
+    ensureZones(c);
+    delete c.obsItems; delete c.sceneName; delete c.ndi;
+    return c;
+  }
+  const zoneIds = (cfg) => cfg.partitions.map((p) => p.id);
+
+  // Which partitions are "the centre" (the biggest, nearest the middle) and which sit left or right of it.
+  // One-click layouts and presets use this, so they work on any wall design.
+  function roles(cfg) {
+    const ps = cfg.partitions, out = {};
+    if (!ps.length) return out;
+    const area = (p) => p.w * p.h, mid = (p) => p.x + p.w / 2;
+    const big = Math.max(...ps.map(area));
+    const cand = ps.filter((p) => area(p) >= big * 0.99);
+    const dist = Math.min(...cand.map((p) => Math.abs(mid(p) - 50)));
+    const centre = cand.filter((p) => Math.abs(mid(p) - 50) <= dist + 1);
+    const cx = centre.reduce((a, p) => a + mid(p), 0) / centre.length;
+    for (const p of ps) out[p.id] = centre.includes(p) ? 'center' : (mid(p) < cx ? 'left' : 'right');
+    return out;
+  }
+  function setZoneMode(cfg, id, m) {
+    const z = cfg.zones[id]; if (!z || !MODES[m]) return;
+    z.mode = m;
+    if (m === 'video' || m === 'camera' || m === 'template' || m === 'span') z.lastMedia = m;
+  }
+  // a { left, center, right } plan applied by role to every partition
+  function applyByRole(cfg, plan, pick) {
+    const r = roles(cfg);
+    for (const id of zoneIds(cfg)) {
+      const want = plan[id] != null ? plan[id] : plan[r[id]];
+      if (want == null) continue;
+      setZoneMode(cfg, id, pick ? pick(cfg.zones[id], want) : want);
+    }
+    return cfg;
+  }
+
   // ---------- Layout ----------
-  // Returns pixel rectangles of each zone (outer frame) and its content area.
+  // Returns pixel rectangles of each partition (outer frame) and its content area, keyed by id.
   function computeZones(cfg) {
     const W = +cfg.canvas.w, H = +cfg.canvas.h, L = cfg.layout;
     const pad = +L.padding, gap = +L.gap;
-    const avail = Math.max(10, W - 2 * pad - 2 * gap);
-    const sideW = Math.round(avail * Math.min(45, Math.max(5, +L.side)) / 100);
-    const centerW = avail - 2 * sideW;
-    const y = pad, h = H - 2 * pad;
+    const AW = Math.max(10, W - 2 * pad), AH = Math.max(10, H - 2 * pad);
     const ins = +L.border + +L.inset;
-    const mk = (x, w) => ({
-      x, y, w, h,
-      inner: { x: x + ins, y: y + ins, w: Math.max(1, w - 2 * ins), h: Math.max(1, h - 2 * ins) },
-      innerRadius: Math.max(0, +L.radius - ins)
+    const out = {};
+    cfg.partitions.forEach((p, i) => {
+      // the gap sits only between partitions, and equal % make equal sizes
+      const x1 = pad + (AW + gap) * p.x / 100, x2 = pad + (AW + gap) * (p.x + p.w) / 100 - gap;
+      const y1 = pad + (AH + gap) * p.y / 100, y2 = pad + (AH + gap) * (p.y + p.h) / 100 - gap;
+      const x = Math.round(x1), y = Math.round(y1), w = Math.max(2, Math.round(x2) - x), h = Math.max(2, Math.round(y2) - y);
+      const r = Math.max(0, Math.min(+L.radius, w / 2, h / 2));
+      out[p.id] = {
+        x, y, w, h, index: i, name: p.name, radius: r,
+        inner: { x: x + ins, y: y + ins, w: Math.max(1, w - 2 * ins), h: Math.max(1, h - 2 * ins) },
+        innerRadius: Math.max(0, r - ins)
+      };
     });
-    return {
-      left: mk(pad, sideW),
-      center: mk(pad + sideW + gap, centerW),
-      right: mk(pad + sideW + gap + centerW + gap, sideW)
-    };
+    return out;
   }
 
   // Turn "C:\folder\file.png" into a URL the browser can load.
@@ -216,10 +315,16 @@
       const song = L.songs[L.song]; if (!song) return [];
       slide = songSlides(song.text, L.linesPerSlide)[L.slide] || [];
     }
-    const sides = ['left', 'right'].filter((k) => cfg.zones[k].mode === 'lyrics');
-    if (L.sideMode === 'split' && zoneKey !== 'center' && sides.length === 2) {
-      const half = Math.ceil(slide.length / 2);
-      return zoneKey === 'left' ? slide.slice(0, half) : slide.slice(half);
+    // split: the side lyric zones share the lines, left to right
+    if (L.sideMode === 'split' && cfg.partitions) {
+      const r = roles(cfg);
+      const sides = cfg.partitions.filter((p) => r[p.id] !== 'center' && cfg.zones[p.id] && cfg.zones[p.id].mode === 'lyrics')
+        .sort((a, b) => a.x - b.x || a.y - b.y).map((p) => p.id);
+      const at = sides.indexOf(zoneKey);
+      if (sides.length >= 2 && at >= 0) {
+        const per = Math.ceil(slide.length / sides.length);
+        return slide.slice(at * per, at * per + per);
+      }
     }
     return slide;
   }
@@ -232,18 +337,17 @@
     'lyrics-sides':    { label: 'Video centre + lyrics sides', set: { left: 'lyrics', center: 'media', right: 'lyrics' } },
     'lyrics-centre':   { label: 'Video sides + lyrics centre', set: { left: 'media', center: 'lyrics', right: 'media' } },
     'lyrics-all':      { label: 'Lyrics everywhere',           set: { left: 'lyrics', center: 'lyrics', right: 'lyrics' } },
-    'video-all':       { label: 'Video on all three',          set: { left: 'media', center: 'media', right: 'media' } },
+    'video-all':       { label: 'Video everywhere',          set: { left: 'media', center: 'media', right: 'media' } },
     'logos-lyrics':    { label: 'Logos + lyrics centre',       set: { left: 'logo', center: 'lyrics', right: 'logo' } },
     'templates':       { label: 'Animated templates only',     set: { left: 'template', center: 'template', right: 'template' } },
-    'span-all':        { label: 'Span background on all three', set: { left: 'span', center: 'span', right: 'span' } },
+    'span-all':        { label: 'Span background everywhere', set: { left: 'span', center: 'span', right: 'span' } },
     'span-lyrics':     { label: 'Span background + lyrics centre', set: { left: 'span', center: 'lyrics', right: 'span' } },
     'camera-lyrics':   { label: 'Camera centre + lyrics sides', set: { left: 'lyrics', center: 'camera', right: 'lyrics' } },
     'camera-logos':    { label: 'Camera centre + logos',        set: { left: 'logo', center: 'camera', right: 'logo' } }
   };
   function applyLayout(cfg, id) {
     const L = LAYOUTS[id]; if (!L) return cfg;
-    for (const k of Object.keys(L.set)) { const z = cfg.zones[k]; z.mode = L.set[k] === 'media' ? media(z) : L.set[k]; }
-    return cfg;
+    return applyByRole(cfg, L.set, (z, want) => (want === 'media' ? media(z) : want));
   }
 
   // ---------- Layers ----------
@@ -265,15 +369,15 @@
     'sermon':       { label: 'Sermon',          hint: 'Camera centre, logos on the sides', layers: on(1, 1, 1, 1, 0), zones: { left: 'logo', center: 'camera', right: 'logo' } },
     'scripture':    { label: 'Scripture',       hint: 'The verse centre, camera on the sides', layers: on(1, 1, 1, 1, 0), zones: { left: 'camera', center: 'lyrics', right: 'camera' } },
     'announcements':{ label: 'Announcements',   hint: 'Title centre with the ticker', layers: on(1, 0, 1, 1, 1), zones: { left: 'logo', center: 'title', right: 'logo' } },
-    'span':         { label: 'Span background', hint: 'One motion background across all three', layers: on(1, 0, 1, 1, 0), zones: { left: 'span', center: 'span', right: 'span' } },
+    'span':         { label: 'Span background', hint: 'One motion background everywhere', layers: on(1, 0, 1, 1, 0), zones: { left: 'span', center: 'span', right: 'span' } },
     'blackout':     { label: 'Blackout',        hint: 'Everything off', layers: on(0, 0, 0, 0, 0), zones: {} }
   };
   // what a preset of your own keeps
   function capturePreset(cfg, name) {
     const layers = {}, zones = {};
     for (const [k] of LAYERS) layers[k] = { on: !!cfg.layers[k].on, opacity: cfg.layers[k].opacity };
-    for (const k of ['left', 'center', 'right']) zones[k] = cfg.zones[k].mode;
-    return { label: name, layers, zones, cameraSpan: !!cfg.camera.span };
+    for (const id of zoneIds(cfg)) zones[id] = cfg.zones[id].mode;
+    return { label: name, layers, byId: zones, cameraSpan: !!cfg.camera.span };
   }
   function applyPreset(cfg, p) {
     if (!p) return cfg;
@@ -283,10 +387,8 @@
       if (typeof v === 'object') Object.assign(cfg.layers[k], { on: !!v.on }, v.opacity != null ? { opacity: v.opacity } : {});
       else cfg.layers[k].on = !!v;
     }
-    for (const [k, m] of Object.entries(p.zones || {})) if (MODES[m] && cfg.zones[k]) {
-      cfg.zones[k].mode = m;
-      if (m === 'video' || m === 'camera' || m === 'template' || m === 'span') cfg.zones[k].lastMedia = m;
-    }
+    if (p.byId) for (const [id, m] of Object.entries(p.byId)) setZoneMode(cfg, id, m);   // my presets: zone by zone
+    else if (p.zones) applyByRole(cfg, p.zones);                                         // built-in: by role
     if (p.cameraSpan != null) cfg.camera.span = !!p.cameraSpan;
     return cfg;
   }
@@ -294,6 +396,7 @@
   global.LedZones = {
     MODES, LAYOUTS, applyLayout, songSlides, lyricsFor, fromGaz,
     LAYERS, LAYER_PRESETS, capturePreset, applyPreset,
+    WALLS, MAX_PARTS, columns, threeParts, newPartId, cleanParts, ensureZones, zoneIds, roles, setZoneMode, applyByRole,
     APP, SLOT, PRESET_SLOT, PALETTE, THEMES,
     defaultConfig, defaultZone, normalizeConfig, deepMerge, computeZones, toUrl
   };

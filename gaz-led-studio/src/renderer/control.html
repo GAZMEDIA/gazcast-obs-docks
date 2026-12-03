@@ -124,6 +124,35 @@
   ::-webkit-scrollbar-thumb { background: #2c3238; border-radius: 5px; }
   ::-webkit-scrollbar-track { background: transparent; }
   .disp small { display: block; color: var(--mute); }
+  /* wall designer */
+  .designer { position: relative; width: 100%; background: #0b0d0f; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; user-select: none; touch-action: none; }
+  .designer .part { position: absolute; box-sizing: border-box; padding: 2px; }
+  .designer .part > div { position: absolute; inset: 2px; border: 2px solid #2f6b52; border-radius: 4px; background: #11231b; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; text-align: center; }
+  .designer .part.sel > div { border-color: var(--acc); background: #0d3b26; box-shadow: 0 0 0 1px var(--acc); }
+  .designer .part b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 3px; }
+  .designer .part small { font-size: 10px; color: var(--mute); white-space: nowrap; }
+  .designer .part i { font-style: normal; font-size: 10px; color: var(--acc); }
+  .designer .h { position: absolute; z-index: 2; }
+  .designer .h::after { content: ''; position: absolute; background: var(--acc); border-radius: 3px; opacity: .55; }
+  .designer .h:hover::after, .designer .h.drag::after { opacity: 1; }
+  .designer .hR { top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; }
+  .designer .hR::after { left: 5px; width: 4px; top: 30%; bottom: 30%; }
+  .designer .hB { left: 0; right: 0; height: 14px; margin-top: -7px; cursor: ns-resize; }
+  .designer .hB::after { top: 5px; height: 4px; left: 30%; right: 30%; }
+  .walls { display: flex; flex-wrap: wrap; gap: 4px; }
+  .walls button { padding: 5px 9px; }
+  .walls button.big1 { min-width: 34px; font-weight: 700; }
+  .pnum { width: 66px !important; }
+  details.card > summary { cursor: pointer; list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary .zonehead::before { content: '▸'; color: var(--mute); margin-right: 2px; }
+  details.card[open] > summary .zonehead::before { content: '▾'; }
+  details.card > summary .zonehead small { color: var(--mute); font-weight: 400; }
+  #ledChip { font-size: 12px; color: var(--mute); padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; cursor: pointer; white-space: nowrap; }
+  #ledChip.found { color: var(--text); border-color: #1f4a35; }
+  #banner { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: #0d3b26; border-bottom: 1px solid var(--acc); }
+  #banner.show { display: flex; }
+  #banner span { flex: 1; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; overflow: auto; } #stage { border-right: 0; overflow: visible; } #side { min-height: 600px; } .presets { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -132,10 +161,12 @@
   <div class="bar">
     <span class="brand">GAZ LED STUDIO</span>
     <span id="gazPill" title="GazPresenter"><span class="dot" data-gazdot></span><span data-gaztext>Looking for GazPresenter…</span></span>
+    <span id="ledChip" title="The LED screen (Output tab)">Looking for the LED screen…</span>
     <span id="connText"></span>
     <button id="btnOutput" class="primary" title="Send the LED wall full screen to the chosen screen">▶ Go live on LED</button>
   </div>
 </header>
+<div id="banner"><b>🖥</b><span id="bannerText"></span><button id="bannerUse" class="primary">Use it</button><button id="bannerMatch">Match wall size</button><button id="bannerClose">✕</button></div>
 <main>
 <!-- ================= STAGE: the wall, its layers, presets and the live words ================= -->
 <div id="stage">
@@ -251,20 +282,34 @@
 </section>
 
 <!-- ================= ZONES ================= -->
-<section class="tab" id="tab-zones"><div id="zoneCards"></div></section>
+<section class="tab" id="tab-zones">
+  <div class="card"><h3>Wall design <span class="sp"></span><span class="muted" id="partCount"></span></h3>
+    <div class="muted">Split your wall into as many zones as you like. Pick a starting point, then drag the green handles to resize, or click a zone to split, remove or rename it.</div>
+    <div class="row"><label>Start from</label><div class="walls grow" id="walls"></div></div>
+    <div class="row"><label>Equal zones</label><input type="number" id="partN" min="1" max="20" value="3" class="pnum"><button id="partMake">Make</button><button id="partEqual">Make widths equal</button><button id="partAdd">+ Add a zone</button></div>
+    <div class="designer" id="designer"></div>
+    <div id="partTools" class="hide">
+      <div class="row"><label>Zone name</label><input type="text" id="partName" class="grow"><span class="muted" id="partPx"></span></div>
+      <div class="row"><label>Position %</label>X <input type="number" class="pnum" data-pp="x" step="0.5"> Y <input type="number" class="pnum" data-pp="y" step="0.5"> W <input type="number" class="pnum" data-pp="w" step="0.5"> H <input type="number" class="pnum" data-pp="h" step="0.5"></div>
+      <div class="row"><button id="partSplitV">Split side by side ⇆</button><button id="partSplitH">Split top / bottom ⇅</button><button id="partDel" class="danger">Remove zone</button><button id="partEdit">Edit what it shows ↓</button></div>
+    </div>
+    <div class="msg" id="partMsg"></div>
+  </div>
+  <div id="zoneCards"></div>
+</section>
 
 <!-- ================= LAYERS ================= -->
 <section class="tab" id="tab-layers">
   <div class="card"><h3>Background (span)</h3>
     <div class="muted">One motion background across the whole wall. It shows in the gaps and through every zone set to "Span background". Pick it under Design → Wall background or Templates → Wall background.</div>
-    <div class="row"><button id="spanAll">Show it on all three zones</button><button id="spanSides">Sides only</button><button data-tab-go="design">Change background</button></div>
+    <div class="row"><button id="spanAll">Show it on every zone</button><button id="spanSides">All but the centre</button><button data-tab-go="design">Change background</button></div>
   </div>
   <div class="card"><h3>Camera</h3>
     <div class="row"><label>Camera</label><select id="camSel" class="grow"></select><button id="camScan">Find cameras</button></div>
     <div class="row"><label>Size</label><select id="camRes" class="grow"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160 (4K)</option></select></div>
     <div class="row"><label>Show in</label><select data-bind="camera.span" data-type="bool" class="grow"><option value="false">Zones set to "Camera"</option><option value="true">Across the whole wall</option></select></div>
     <div class="row"><label>Fit</label><select data-bind="camera.fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit whole picture</option><option value="stretch">Stretch</option></select><label><input type="checkbox" data-bind="camera.mirror"> Mirror</label></div>
-    <div class="row"><label>Put in</label><button data-camzone="center">Centre</button><button data-camzone="left">Left</button><button data-camzone="right">Right</button><button data-camzone="sides">Both sides</button></div>
+    <div class="row"><label>Put in</label><div class="walls grow" id="camZones"></div></div>
     <div class="msg" id="camMsg"></div>
     <div class="muted">Webcams, HDMI capture cards and virtual cameras (for example NDI Virtual Input or OBS Virtual Camera) all show here.</div>
   </div>
@@ -334,7 +379,7 @@
 <section class="tab" id="tab-templates">
   <div class="card"><h3>Video templates <span class="sp"></span><select id="tplCat"></select></h3>
     <div class="muted" style="margin-bottom:6px">50 animated templates. They are drawn live, so they fit any wall size and take your colours. Pick one, then send it to the wall or a zone. Hover a tile to play it.</div>
-    <div class="row"><button id="tplToBg" class="primary">Wall background</button><button data-tplzone="left">Left</button><button data-tplzone="center">Centre</button><button data-tplzone="right">Right</button><button data-tplzone="all">All three</button></div>
+    <div class="row"><button id="tplToBg" class="primary">Wall background</button><span class="walls" id="tplZones"></span></div>
     <div class="gallery" id="gallery"></div>
   </div>
   <div class="card editor"><h3>Edit template <span class="sp"></span><span class="muted" id="tplEditName"></span></h3>
@@ -352,9 +397,10 @@
       <option value="">Choose…</option><option>1920x1080</option><option>3840x1080</option><option>3840x2160</option><option>2560x1080</option>
       <option>5760x1080</option><option>1536x640</option><option>2304x768</option><option>3072x768</option><option>1920x640</option></select></div>
     <div class="muted" id="canvasInfo"></div>
+    <div class="row"><button id="matchScreen">Match the LED screen's size</button></div>
   </div>
   <div class="card"><h3>2. LED screen</h3>
-    <div class="muted">The screen your LED processor is plugged into (HDMI or DisplayPort). Press Identify to show each screen's number on it.</div>
+    <div class="muted">The screen your LED processor is plugged into (HDMI or DisplayPort). It's found by itself when you plug it in. Press Identify to show each screen's number on it.</div>
     <div class="disp" id="dispList" style="margin-top:6px"></div>
     <div class="row"><button id="dispIdentify">Identify screens</button><button id="dispRefresh">↻</button></div>
     <div class="row"><label>Placing</label><select data-bind="output.scale" class="grow">
@@ -391,7 +437,8 @@
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ZONES = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
+  // the wall's zones, as the user designed them: [[id, name], …]
+  const ZONES_ = () => (cfg.partitions || []).map((p) => [p.id, p.name]);
   const FONTS = ['Segoe UI', 'Arial', 'Arial Black', 'Impact', 'Bahnschrift', 'Calibri', 'Cambria', 'Georgia', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Montserrat', 'Poppins', 'Times New Roman'];
 
   let cfg = LZ.defaultConfig();
@@ -524,7 +571,7 @@
     $$('#layouts button').forEach((b) => b.onclick = () => { LZ.applyLayout(cfg, b.dataset.layout); changed({ now: true }); });
   }
   function renderQuickZones() {
-    $('#quickZones').innerHTML = ZONES.map(([k, n]) => {
+    $('#quickZones').innerHTML = ZONES_().map(([k, n]) => {
       const z = cfg.zones[k];
       return '<div class="row"><label>' + n + '</label><select data-qz="' + k + '" class="grow">' +
         Object.entries(LZ.MODES).map(([m, l]) => '<option value="' + m + '"' + (z.mode === m ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div>' +
@@ -532,11 +579,7 @@
     }).join('');
     $$('[data-qz]').forEach((s) => s.onchange = () => { setMode(s.dataset.qz, s.value); });
   }
-  function setMode(k, m) {
-    const z = cfg.zones[k]; z.mode = m;
-    if (m === 'video' || m === 'camera' || m === 'template' || m === 'span') z.lastMedia = m;
-    changed({ now: true });
-  }
+  function setMode(k, m) { LZ.setZoneMode(cfg, k, m); changed({ now: true }); }
   function renderLooks() {
     $('#looksEmpty').classList.toggle('hide', looks.length > 0);
     $('#looks').innerHTML = looks.map((l, i) => '<div class="look"><button data-look="' + i + '">' + esc(l.name) + '</button><button data-lookdel="' + i + '" title="Delete">✕</button></div>').join('');
@@ -592,7 +635,7 @@
       : s ? (s.title + ' · ' + (L().blank ? 'blank' : (L().slide + 1) + '/' + sl.length)) : '';
     ['', '2'].forEach((x) => $('#lyBlank' + x).classList.toggle('on', gz ? !!g.blank : !!L().blank));
     $('#lyClear2').classList.toggle('hide', !gz);
-    const nowLines = LZ.lyricsFor(Object.assign({}, cfg, { zones: { left: { mode: 'x' }, center: { mode: 'lyrics' }, right: { mode: 'x' } } }), 'center');
+    const nowLines = LZ.lyricsFor(cfg, '__all');
     $('#nowText').textContent = nowLines.join('\n') || (gz && g.blank ? '(blank)' : '—');
     const nx = gz ? (g.next || '') : ((slidesOf()[L().slide + 1] || []).join('\n'));
     $('#nextText').textContent = nx ? 'Next: ' + nx.replace(/\n/g, ' / ') : '';
@@ -699,10 +742,11 @@
   // ---------- ZONES tab ----------
   const FIELD = (modes, html) => '<div data-modes="' + modes + '">' + html + '</div>';
   function buildZoneCards() {
-    $('#zoneCards').innerHTML = ZONES.map(([k, n]) => {
+    $('#zoneCards').innerHTML = ZONES_().map(([k, n]) => {
       const p = 'zones.' + k + '.';
-      return '<div class="card" data-zone="' + k + '"><div class="zonehead"><b>' + n + '</b><span class="grow"></span>' +
-        (k === 'left' ? '<button data-copy="left:right">Copy to right →</button>' : k === 'right' ? '<button data-copy="right:left">← Copy to left</button>' : '') + '</div>' +
+      const many = cfg.partitions.length > 3;
+      return '<details class="card" data-zone="' + k + '"' + (!many || k === selPart ? ' open' : '') + '><summary><div class="zonehead"><b>' + esc(n) + '</b><small data-zmode="' + k + '"></small><span class="grow"></span>' +
+        (cfg.partitions.length > 1 ? '<button data-copy="' + k + '" title="Give every other zone the same content and look">Copy to all</button>' : '') + '</div></summary>' +
         '<div class="modes">' + Object.entries(LZ.MODES).map(([m, l]) => '<button data-mode="' + m + '">' + esc(l.split(' (')[0]) + '</button>').join('') + '</div>' +
         FIELD('logo,title,image', '<div class="row"><label>' + 'Image / logo</label><input type="text" data-bind="' + p + 'image" class="grow" placeholder="C:\\Logos\\logo.png"><button class="browse" data-target="' + p + 'image">Browse</button></div>') +
         FIELD('logo,title', '<div class="row"><label>Logo size</label><input type="range" min="10" max="100" data-bind="' + p + 'logoScale" data-type="num"><span class="val"></span></div>') +
@@ -717,11 +761,12 @@
         '<div class="row"><label>Caption</label><input type="text" data-bind="' + p + 'caption" class="grow" placeholder="e.g. LIVE"></div>' +
         FIELD('logo,title,lyrics,template,video,image,empty', '<div class="row"><label>Panel shade</label><input type="range" min="0" max="100" data-bind="' + p + 'panelOpacity" data-type="num"><span class="val"></span></div>' +
         '<div class="row"><label><input type="checkbox" data-bind="' + p + 'spotlight"> Spotlight glow</label></div>') +
-        '<div class="msg" data-zmsg="' + k + '"></div></div>';
+        '<div class="msg" data-zmsg="' + k + '"></div></details>';
     }).join('');
+    zoneCardsSig = cardSig();
     bindAll($('#zoneCards'));
     $$('[data-mode]').forEach((b) => b.onclick = () => setMode(b.closest('[data-zone]').dataset.zone, b.dataset.mode));
-    $$('[data-copy]').forEach((b) => b.onclick = () => { const [a, c] = b.dataset.copy.split(':'); cfg.zones[c] = JSON.parse(JSON.stringify(cfg.zones[a])); changed({ now: true }); });
+    $$('[data-copy]').forEach((b) => b.onclick = (e) => { e.preventDefault(); const a = b.dataset.copy; ZONES_().forEach(([k]) => { if (k !== a) cfg.zones[k] = JSON.parse(JSON.stringify(cfg.zones[a])); }); changed({ now: true }); });
     $$('[data-tpl]').forEach((s) => s.onchange = () => { const z = cfg.zones[s.dataset.tpl]; z.template = s.value; z.tplParams = {}; changed(); openZoneEditor(s.dataset.tpl, true); });
     $$('[data-tpledit]').forEach((b) => b.onclick = () => openZoneEditor(b.dataset.tpledit));
   }
@@ -733,9 +778,14 @@
     templateEditor(box, () => cfg.zones[k].template, () => cfg.zones[k].tplParams || {}, (p) => { cfg.zones[k].tplParams = p; });
   }
   function zmsg(k, t, err) { show($('[data-zmsg="' + k + '"]'), t, err); }
+  let zoneCardsSig = '';
+  const cardSig = () => JSON.stringify(ZONES_());
   function renderZones() {
-    for (const [k] of ZONES) {
+    if (cardSig() !== zoneCardsSig) { buildZoneCards(); buildZoneButtons(); }
+    renderDesigner();
+    for (const [k] of ZONES_()) {
       const card = $('[data-zone="' + k + '"]'), z = cfg.zones[k];
+      $('[data-zmode="' + k + '"]', card).textContent = ' · ' + (LZ.MODES[z.mode] || '').split(' (')[0];
       $$('[data-mode]', card).forEach((b) => b.classList.toggle('on', b.dataset.mode === z.mode));
       $$('[data-modes]', card).forEach((f) => f.classList.toggle('hide', !f.dataset.modes.split(',').includes(z.mode)));
       const ts = $('[data-tpl]', card); ts._v = z.template; templateOptions(ts, false);
@@ -792,11 +842,10 @@
   function useTemplate(target) {
     const params = JSON.parse(JSON.stringify(tplDraft));
     if (target === 'bg') { cfg.theme.background = selTpl; cfg.theme.bgParams = params; }
-    else (target === 'all' ? ['left', 'center', 'right'] : [target]).forEach((k) => { const z = cfg.zones[k]; z.mode = 'template'; z.template = selTpl; z.tplParams = params; z.lastMedia = 'template'; });
+    else (target === 'all' ? LZ.zoneIds(cfg) : [target]).forEach((k) => { const z = cfg.zones[k]; if (!z) return; z.mode = 'template'; z.template = selTpl; z.tplParams = JSON.parse(JSON.stringify(params)); z.lastMedia = 'template'; });
     changed({ now: true });
   }
   $('#tplToBg').onclick = () => useTemplate('bg');
-  $$('[data-tplzone]').forEach((b) => b.onclick = () => useTemplate(b.dataset.tplzone));
   $('#tplSave').onclick = () => {
     const name = $('#tplSaveName').value.trim() || (BG.findTemplate(selTpl, cfg.customTemplates).name + ' (mine)');
     const base = BG.findTemplate(selTpl, cfg.customTemplates);
@@ -859,8 +908,8 @@
   };
 
   // ---------- LAYERS tab: span background, camera ----------
-  $('#spanAll').onclick = () => { ZONES.forEach(([k]) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
-  $('#spanSides').onclick = () => { ['left', 'right'].forEach((k) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
+  $('#spanAll').onclick = () => { ZONES_().forEach(([k]) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
+  $('#spanSides').onclick = () => { const r = LZ.roles(cfg); LZ.zoneIds(cfg).filter((k) => r[k] !== 'center').forEach((k) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
   let cams = [];
   async function scanCameras(ask) {
     try {
@@ -880,12 +929,186 @@
   $('#camSel').onchange = (e) => { const d = cams.find((x) => x.deviceId === e.target.value); cfg.camera.device = e.target.value; cfg.camera.label = d ? d.label : ''; if (cfg.camera.device) cfg.layers.camera.on = true; changed({ now: true }); };
   $('#camRes').onchange = (e) => { const [w, h] = e.target.value.split('x').map(Number); cfg.camera.width = w; cfg.camera.height = h; changed({ now: true }); };
   $('#camScan').onclick = () => scanCameras(true);
-  $$('[data-camzone]').forEach((b) => b.onclick = () => {
-    const ks = b.dataset.camzone === 'sides' ? ['left', 'right'] : [b.dataset.camzone];
-    ks.forEach((k) => { cfg.zones[k].mode = 'camera'; cfg.zones[k].lastMedia = 'camera'; });
+  function cameraInto(which) {
+    const r = LZ.roles(cfg), ids = which === 'sides' ? LZ.zoneIds(cfg).filter((k) => r[k] !== 'center') : which === 'centre' ? LZ.zoneIds(cfg).filter((k) => r[k] === 'center') : [which];
+    ids.forEach((k) => LZ.setZoneMode(cfg, k, 'camera'));
     cfg.camera.span = false; cfg.layers.camera.on = true; changed({ now: true });
     if (!cfg.camera.device) show('#camMsg', 'Now choose the camera above.', true);
+  }
+  // buttons that name each zone (camera, templates)
+  function buildZoneButtons() {
+    const zb = ZONES_().map(([k, n]) => '<button data-zb="' + esc(k) + '">' + esc(n) + '</button>').join('');
+    $('#camZones').innerHTML = (cfg.partitions.length > 1 ? '<button data-zb="centre">Centre</button><button data-zb="sides">All but the centre</button>' : '') + zb;
+    $$('#camZones [data-zb]').forEach((b) => b.onclick = () => cameraInto(b.dataset.zb));
+    $('#tplZones').innerHTML = zb + (cfg.partitions.length > 1 ? '<button data-zb="all">Every zone</button>' : '');
+    $$('#tplZones [data-zb]').forEach((b) => b.onclick = () => useTemplate(b.dataset.zb));
+  }
+
+  // ---------- WALL DESIGNER: any number of zones, any sizes ----------
+  let selPart = null;
+  const partOf = (id) => cfg.partitions.find((p) => p.id === id);
+  const near = (a, b) => Math.abs(a - b) < 0.3;
+  const r2 = (v) => Math.round(v * 2) / 2;
+  function partMsg(t, err) { show('#partMsg', t, err); }
+  // a new design keeps what each zone showed: new zones take the content of the old zone with the same role
+  function setParts(list, msg) {
+    const oldRoles = LZ.roles(cfg), oldZones = cfg.zones;
+    const byRole = {}; for (const [id, role] of Object.entries(oldRoles)) if (!byRole[role]) byRole[role] = id;
+    cfg.partitions = LZ.cleanParts(list);
+    const newRoles = LZ.roles(cfg);
+    for (const p of cfg.partitions) if (!oldZones[p.id]) {
+      const from = byRole[newRoles[p.id]] || byRole.center || Object.keys(oldZones)[0];
+      if (from && oldZones[from]) cfg.zones[p.id] = JSON.parse(JSON.stringify(oldZones[from]));
+    }
+    LZ.ensureZones(cfg);
+    if (!partOf(selPart)) selPart = null;
+    changed({ now: true });
+    if (msg) partMsg(msg);
+  }
+  function buildWalls() {
+    $('#walls').innerHTML = Object.entries(LZ.WALLS).map(([id, w]) => '<button data-wall="' + id + '"' + (/^\d+$/.test(w.label) ? ' class="big1"' : '') + '>' + esc(w.label) + '</button>').join('');
+    $$('[data-wall]').forEach((b) => b.onclick = () => { selPart = null; setParts(LZ.WALLS[b.dataset.wall].make(), 'Wall now has ' + LZ.WALLS[b.dataset.wall].make().length + ' zone(s).'); });
+  }
+  $('#partMake').onclick = () => { const n = Math.max(1, Math.min(LZ.MAX_PARTS, +$('#partN').value || 1)); selPart = null; setParts(LZ.columns(n), 'Wall now has ' + n + ' equal zone(s).'); };
+  $('#partEqual').onclick = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions));
+    // zones in one row (same top and height) share that row's width equally
+    const rows = {};
+    for (const p of ps) (rows[p.y + ':' + p.h] = rows[p.y + ':' + p.h] || []).push(p);
+    let changedAny = false;
+    for (const row of Object.values(rows)) {
+      row.sort((a, b) => a.x - b.x);
+      const x0 = row[0].x, x1 = row[row.length - 1].x + row[row.length - 1].w, w = (x1 - x0) / row.length;
+      row.forEach((p, i) => { p.x = Math.round((x0 + i * w) * 100) / 100; p.w = Math.round(w * 100) / 100; changedAny = true; });
+    }
+    if (changedAny) setParts(ps, 'Widths made equal.');
+  };
+  $('#partAdd').onclick = () => {
+    if (cfg.partitions.length >= LZ.MAX_PARTS) return partMsg('That is the most zones a wall can have (' + LZ.MAX_PARTS + ').', true);
+    const all = cfg.partitions;
+    if (all.every((p) => p.y === 0 && p.h === 100)) { selPart = null; return setParts(LZ.columns(all.length + 1), 'Added a zone: now ' + (all.length + 1) + ' equal zones.'); }
+    const big = all.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    split(big.id, 'v');
+  };
+  function split(id, dir) {
+    if (cfg.partitions.length >= LZ.MAX_PARTS) return partMsg('That is the most zones a wall can have (' + LZ.MAX_PARTS + ').', true);
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), i = ps.findIndex((p) => p.id === id); if (i < 0) return;
+    const p = ps[i], n = { id: LZ.newPartId(), name: 'Zone ' + (ps.length + 1), x: p.x, y: p.y, w: p.w, h: p.h };
+    if (dir === 'v') { const half = r2(p.w / 2); n.x = Math.round((p.x + half) * 100) / 100; n.w = Math.round((p.w - half) * 100) / 100; p.w = half; }
+    else { const half = r2(p.h / 2); n.y = Math.round((p.y + half) * 100) / 100; n.h = Math.round((p.h - half) * 100) / 100; p.h = half; }
+    cfg.zones[n.id] = JSON.parse(JSON.stringify(cfg.zones[id]));
+    ps.splice(i + 1, 0, n);
+    selPart = n.id;
+    setParts(ps, '"' + p.name + '" split in two.');
+  }
+  $('#partSplitV').onclick = () => selPart && split(selPart, 'v');
+  $('#partSplitH').onclick = () => selPart && split(selPart, 'h');
+  $('#partDel').onclick = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), i = ps.findIndex((p) => p.id === selPart); if (i < 0) return;
+    if (ps.length === 1) return partMsg('The wall needs at least one zone.', true);
+    const p = ps[i];
+    // a neighbour with the same full edge takes its space; otherwise the space shows the background
+    const q = ps.find((o) => o !== p && near(o.y, p.y) && near(o.h, p.h) && (near(o.x + o.w, p.x) || near(o.x, p.x + p.w)))
+      || ps.find((o) => o !== p && near(o.x, p.x) && near(o.w, p.w) && (near(o.y + o.h, p.y) || near(o.y, p.y + p.h)));
+    if (q) {
+      if (near(q.y, p.y) && near(q.h, p.h)) { const x = Math.min(q.x, p.x); q.w = Math.round((q.w + p.w) * 100) / 100; q.x = x; }
+      else { const y = Math.min(q.y, p.y); q.h = Math.round((q.h + p.h) * 100) / 100; q.y = y; }
+    }
+    ps.splice(i, 1); selPart = q ? q.id : null;
+    setParts(ps, '"' + p.name + '" removed' + (q ? '; "' + q.name + '" took its space.' : '. Its space shows the background.'));
+  };
+  $('#partEdit').onclick = () => { const c = $('[data-zone="' + selPart + '"]'); if (c) { c.open = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  $('#partName').oninput = (e) => { const p = partOf(selPart); if (!p) return; p.name = e.target.value || 'Zone'; changed({ noRender: true }); renderDesigner(); zoneCardsSig = ''; clearTimeout(window._pn); window._pn = setTimeout(() => renderAll(), 400); };
+  $$('[data-pp]').forEach((el) => el.onchange = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), p = ps.find((o) => o.id === selPart); if (!p) return;
+    p[el.dataset.pp] = Math.max(el.dataset.pp === 'w' || el.dataset.pp === 'h' ? 1 : 0, Math.min(100, +el.value || 0));
+    setParts(ps);
   });
+  function renderDesigner() {
+    const box = $('#designer'), W = +cfg.canvas.w, H = +cfg.canvas.h, px = LZ.computeZones(cfg);
+    box.style.aspectRatio = W + ' / ' + H;
+    $('#partCount').textContent = cfg.partitions.length + (cfg.partitions.length === 1 ? ' zone' : ' zones');
+    $('#partN').value = cfg.partitions.length;
+    if (!dragging) {
+      box.innerHTML = cfg.partitions.map((p) => '<div class="part' + (p.id === selPart ? ' sel' : '') + '" data-part="' + esc(p.id) + '" style="left:' + p.x + '%;top:' + p.y + '%;width:' + p.w + '%;height:' + p.h + '%"><div><b>' + esc(p.name) + '</b>' +
+        (px[p.id] ? '<small>' + px[p.id].w + '×' + px[p.id].h + '</small>' : '') + '<i>' + esc((LZ.MODES[cfg.zones[p.id] && cfg.zones[p.id].mode] || '').split(' (')[0]) + '</i></div></div>').join('') +
+        cfg.partitions.map((p) => (p.x + p.w < 99.9 ? '<div class="h hR" data-edge="x" data-at="' + (p.x + p.w) + '" style="left:' + (p.x + p.w) + '%;top:' + p.y + '%;height:' + p.h + '%;bottom:auto"></div>' : '') +
+          (p.y + p.h < 99.9 ? '<div class="h hB" data-edge="y" data-at="' + (p.y + p.h) + '" style="top:' + (p.y + p.h) + '%;left:' + p.x + '%;width:' + p.w + '%;right:auto"></div>' : '')).join('');
+      $$('[data-part]', box).forEach((el) => el.onclick = () => { selPart = el.dataset.part; renderDesigner(); });
+      $$('.h', box).forEach((h) => h.onpointerdown = (e) => startDrag(e, h));
+    }
+    const p = partOf(selPart);
+    $('#partTools').classList.toggle('hide', !p);
+    if (p) {
+      if (document.activeElement !== $('#partName')) $('#partName').value = p.name;
+      $$('[data-pp]').forEach((el) => { if (document.activeElement !== el) el.value = p[el.dataset.pp]; });
+      $('#partPx').textContent = px[p.id] ? px[p.id].w + ' × ' + px[p.id].h + ' px on the wall' : '';
+    }
+  }
+  // dragging a handle moves that edge for every zone that shares it
+  let dragging = null;
+  function startDrag(e, h) {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
+    const axis = h.dataset.edge, at = +h.dataset.at, box = $('#designer').getBoundingClientRect();
+    const start = JSON.parse(JSON.stringify(cfg.partitions));
+    const size = axis === 'x' ? 'w' : 'h';
+    const before = start.filter((p) => near(p[axis] + p[size], at)), after = start.filter((p) => near(p[axis], at));
+    // only the zones touching the handle's own span move
+    dragging = { axis, at };
+    h.onpointermove = (ev) => {
+      let v = axis === 'x' ? (ev.clientX - box.left) / box.width * 100 : (ev.clientY - box.top) / box.height * 100;
+      v = r2(v);
+      const lo = Math.max(...before.map((p) => p[axis] + 2)), hi = Math.min(...after.map((p) => p[axis] + p[size] - 2), 100);
+      v = Math.max(lo, Math.min(hi, v));
+      for (const p of cfg.partitions) {
+        const s0 = start.find((o) => o.id === p.id);
+        if (before.some((o) => o.id === p.id)) p[size] = Math.round((v - s0[axis]) * 100) / 100;
+        if (after.some((o) => o.id === p.id)) { p[size] = Math.round((s0[axis] + s0[size] - v) * 100) / 100; p[axis] = v; }
+        const el = $('[data-part="' + p.id + '"]');
+        if (el) Object.assign(el.style, { left: p.x + '%', top: p.y + '%', width: p.w + '%', height: p.h + '%' });
+      }
+      h.style[axis === 'x' ? 'left' : 'top'] = v + '%';
+      changed({ noRender: true });
+    };
+    h.onpointerup = () => { h.onpointermove = null; dragging = null; changed({ now: true }); };
+  }
+
+  // ---------- the LED screen: found by itself, and said so ----------
+  let knownScreens = null, bannerFor = null;
+  function screensChanged(list, first) {
+    const before = knownScreens; knownScreens = list.map((d) => d.id);
+    const led = list.filter((d) => !d.primary && !d.thisWindow);
+    if (first) {
+      // first start: take the extra screen as the LED screen, and size the wall to it if the wall was never set
+      const cur = list.find((d) => d.id === cfg.output.display);
+      if (!cur && led.length) {
+        cfg.output.display = led[0].id;
+        if (+cfg.canvas.w === 1920 && +cfg.canvas.h === 1080 && (led[0].width !== 1920 || led[0].height !== 1080)) { cfg.canvas.w = led[0].width; cfg.canvas.h = led[0].height; }
+        changed({ now: true });
+        banner(led[0], 'LED screen found: ' + describe(led[0]) + '. The wall will go there.', true);
+      }
+      return;
+    }
+    const added = list.filter((d) => before && !before.includes(d.id) && !d.thisWindow);
+    if (added.length) banner(added[0], 'New screen plugged in: ' + describe(added[0]) + '.');
+  }
+  function describe(d) { return 'Screen ' + d.index + (d.label ? ' (' + d.label + ')' : '') + ', ' + d.width + ' × ' + d.height + ' pixels'; }
+  function banner(d, text, used) {
+    bannerFor = d;
+    $('#bannerText').textContent = text + (+cfg.canvas.w !== d.width || +cfg.canvas.h !== d.height ? ' Your wall is set to ' + cfg.canvas.w + ' × ' + cfg.canvas.h + '.' : ' Your wall matches it.');
+    $('#bannerUse').classList.toggle('hide', !!used || cfg.output.display === d.id);
+    $('#bannerMatch').classList.toggle('hide', +cfg.canvas.w === d.width && +cfg.canvas.h === d.height);
+    $('#banner').classList.add('show');
+  }
+  $('#bannerUse').onclick = () => { if (!bannerFor) return; cfg.output.display = bannerFor.id; changed({ now: true }); banner(bannerFor, 'Using ' + describe(bannerFor) + ' for the LED wall.', true); };
+  $('#bannerMatch').onclick = () => { if (!bannerFor) return; cfg.canvas.w = bannerFor.width; cfg.canvas.h = bannerFor.height; changed({ now: true }); banner(bannerFor, 'Wall size now matches ' + describe(bannerFor) + '.', cfg.output.display === bannerFor.id); };
+  $('#bannerClose').onclick = () => $('#banner').classList.remove('show');
+  $('#ledChip').onclick = () => goTab('setup');
+  function renderLedChip() {
+    const d = chosenDisplay(), led = d && !(d.thisWindow && displays.length > 1);
+    $('#ledChip').classList.toggle('found', !!led);
+    $('#ledChip').textContent = led ? 'LED screen: ' + d.index + ' · ' + d.width + '×' + d.height : (displays.length <= 1 ? 'No LED screen plugged in' : 'Choose the LED screen');
+  }
 
   // ---------- OUTPUT tab ----------
   async function refreshDisplays() { try { displays = await app.displays(); } catch (e) { displays = []; } renderDisplays(); }
@@ -899,7 +1122,7 @@
       (d.primary ? ' · main screen' : '') + (d.thisWindow ? ' · this window' : '') + (d.scale !== 1 ? ' · scaling ' + Math.round(d.scale * 100) + '%' : '') + '</small></button>').join('') || '<div class="muted">No screens found.</div>';
     $$('[data-disp]').forEach((b) => b.onclick = () => { cfg.output.display = b.dataset.disp; changed({ now: true }); if (outState.open && !outState.windowed) goLive(false); });
     $('#offsetRow').classList.toggle('hide', cfg.output.scale !== 'pixel');
-    renderCanvasInfo(); renderOutput();
+    renderCanvasInfo(); renderOutput(); renderLedChip();
   }
   function renderCanvasInfo() {
     const d = chosenDisplay(), W = +cfg.canvas.w, H = +cfg.canvas.h;
@@ -907,12 +1130,13 @@
     if (d) {
       t = 'LED screen ' + d.index + ' is ' + d.width + '×' + d.height + '. ';
       if (cfg.output.scale === 'pixel') t += (cfg.offset.x + W > d.width || cfg.offset.y + H > d.height) ? '⚠ The wall does not fit on that screen at this X/Y; part of it will be cut off.' : 'The wall fits.';
-      else if (W !== d.width || H !== d.height) t += 'The wall (' + W + '×' + H + ') will be scaled to the screen.';
+      else if (W !== d.width || H !== d.height) t += 'The wall (' + W + '×' + H + ') will be scaled to the screen. If your LED panels are smaller than the screen signal, keep your wall size and choose Pixel for pixel.';
       else t += 'Same size as the wall: pixel for pixel.';
     }
     $('#canvasInfo').textContent = t;
   }
   $('#sizePreset').onchange = (e) => { const m = /^(\d+)x(\d+)$/.exec(e.target.value); if (m) { cfg.canvas.w = +m[1]; cfg.canvas.h = +m[2]; changed({ now: true }); } e.target.value = ''; };
+  $('#matchScreen').onclick = () => { const d = chosenDisplay(); if (!d) return; cfg.canvas.w = d.width; cfg.canvas.h = d.height; changed({ now: true }); };
   $('#dispIdentify').onclick = () => app.identify().catch(() => {});
   $('#dispRefresh').onclick = refreshDisplays;
   async function goLive(windowed) {
@@ -937,7 +1161,7 @@
     $('#previewTag').textContent = outState.open ? '● LIVE' : 'Preview'; $('#previewTag').classList.toggle('live', !!outState.open);
   }
   app.onOutput((s) => { outState = s || { open: false }; renderOutput(); });
-  app.onDisplays((list) => { displays = list || []; renderDisplays(); });
+  app.onDisplays((list) => { displays = list || []; screensChanged(displays, false); renderDisplays(); });
 
   // the preview keeps the wall's shape
   function sizePreview() { const f = $('#preview'); f.style.height = Math.round(f.clientWidth * (+cfg.canvas.h / +cfg.canvas.w)) + 'px'; }
@@ -978,7 +1202,8 @@
     cfg.lyrics.gaz = gazLive ? Object.assign({}, gazLive) : Object.assign({}, cfg.lyrics.gaz, { on: false });
     $('#about').textContent = 'GAZ LED Studio ' + (st.version || '') + ' · Gaz Group of Companies · gazgoc.com.ng';
     bindAll(document);
-    buildLayers(); renderLayouts(); setupDesign(); buildZoneCards(); buildCats(); renderLooks();
+    buildLayers(); renderLayouts(); setupDesign(); buildWalls(); buildZoneCards(); buildZoneButtons(); buildCats(); renderLooks();
+    screensChanged(displays, true);
     $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); };
     $('#preview').src = 'wall.html?preview=1';
     renderAll(); openBgEditor(); openTplEditor(); Gaz.render();
