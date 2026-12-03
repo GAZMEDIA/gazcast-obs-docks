@@ -42,5 +42,6 @@ contextBridge.exposeInMainWorld("gazApp", {
   onGaz: on("gaz:live"),
   onGazStatus: on("gaz:status"),
   onOutput: on("output:state"),
-  onDisplays: on("displays")
+  onDisplays: on("displays"),
+  onRemote: on("remote:config")
 })

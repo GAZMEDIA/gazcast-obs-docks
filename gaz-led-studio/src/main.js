@@ -9,12 +9,15 @@ const os = require("os")
 const crypto = require("crypto")
 const { GazLink } = require("./gazpresenter")
 const L = require("./licence")
+const { StudioRemote, newKey } = require("./remote")
+require("./renderer/shared.js")
+const LZ = globalThis.LedZones
 
 const RENDERER = path.join(__dirname, "renderer")
 const SETTINGS = () => path.join(app.getPath("userData"), "settings.json")
 
 // ---------- settings ----------
-let store = { config: null, looks: [], presets: [], gaz: {}, window: null, licence: {} }
+let store = { config: null, looks: [], presets: [], gaz: {}, window: null, licence: {}, remote: {} }
 function loadStore() {
   try {
     store = Object.assign(store, JSON.parse(fs.readFileSync(SETTINGS(), "utf8")))
@@ -249,7 +252,7 @@ handle("config:set", (config) => {
 function forPlan(config) {
   if (!config || can("layers")) return config
   const c = JSON.parse(JSON.stringify(config))
-  for (const k of ["camera", "announcements"]) if (c.layers && c.layers[k]) c.layers[k].on = false
+  for (const k of ["camera", "announce"]) if (c.layers && c.layers[k]) c.layers[k].on = false
   return c
 }
 handle("looks:set", (looks) => {
@@ -331,6 +334,97 @@ handle("licence:check", () => checkIn())
 handle("licence:buy", () => shell.openExternal(L.BUY_URL))
 handle("gaz:status", () => gaz.status())
 
+// ---------- GazPresenter runs the wall (its console and Engineer remote) ----------
+let lastPreset = ""
+function remoteKey() {
+  if (!store.remote || typeof store.remote !== "object") store.remote = {}
+  if (!store.remote.key) {
+    store.remote.key = newKey()
+    saveStore()
+  }
+  return store.remote.key
+}
+function allPresets() {
+  return Object.entries(LZ.LAYER_PRESETS)
+    .map(([id, p]) => ({ id, label: p.label, hint: p.hint || "", p }))
+    .concat((store.presets || []).map((p, i) => ({ id: "my-" + i, label: p.label || "Preset " + (i + 1), hint: "My preset", p })))
+}
+function wallState() {
+  const cfg = LZ.normalizeConfig(store.config || null)
+  const roles = LZ.roles(cfg)
+  return {
+    app: "GAZ LED Studio",
+    version: app.getVersion(),
+    name: os.hostname(),
+    plan: licState().tier || "none",
+    canRun: can("layers"),
+    output: outputState().open,
+    preset: lastPreset,
+    presets: allPresets().map(({ id, label, hint }) => ({ id, label, hint })),
+    layouts: Object.entries(LZ.LAYOUTS).map(([id, l]) => ({ id, label: l.label })),
+    layers: LZ.LAYERS.map(([id, label]) => ({ id, label, on: !!cfg.layers[id].on, opacity: cfg.layers[id].opacity })),
+    zones: LZ.zoneIds(cfg).map((id) => ({ id, name: (cfg.partitions.find((p) => p.id === id) || {}).name || id, role: roles[id] || "", mode: cfg.zones[id].mode })),
+    modes: Object.entries(LZ.MODES).map(([id, label]) => ({ id, label }))
+  }
+}
+function applyRemote(cfg, preset) {
+  store.config = cfg
+  lastPreset = preset
+  saveStore()
+  sendOutput("config", forPlan(cfg))
+  sendControl("remote:config", { config: cfg, preset })
+}
+async function remoteCommand(cmd, args) {
+  if (cmd === "state") return wallState()
+  if (!can("layers")) throw new Error("Running the LED wall from GazPresenter comes with the Standard and Pro plans of GAZ LED Studio.")
+  const cfg = LZ.normalizeConfig(JSON.parse(JSON.stringify(store.config || null)))
+  if (cmd === "preset") {
+    const p = allPresets().find((x) => x.id === String(args[0]))
+    if (!p) throw new Error("No such preset")
+    LZ.applyPreset(cfg, p.p)
+    applyRemote(cfg, p.id)
+  } else if (cmd === "layout") {
+    if (!LZ.LAYOUTS[args[0]]) throw new Error("No such layout")
+    LZ.applyLayout(cfg, args[0])
+    applyRemote(cfg, "")
+  } else if (cmd === "layer") {
+    const l = cfg.layers[String(args[0])]
+    if (!l) throw new Error("No such layer")
+    const v = args[1] || {}
+    if ("on" in v) l.on = !!v.on
+    if (typeof v.opacity === "number" && isFinite(v.opacity)) l.opacity = Math.max(0, Math.min(1, v.opacity))
+    applyRemote(cfg, "")
+  } else if (cmd === "zone") {
+    const id = String(args[0])
+    if (!cfg.zones[id] || !LZ.MODES[args[1]]) throw new Error("No such zone or mode")
+    LZ.setZoneMode(cfg, id, args[1])
+    applyRemote(cfg, "")
+  } else if (cmd === "output") {
+    if (args[0]) {
+      if (!output) {
+        if (!can("output")) throw new Error("Register GAZ LED Studio to go live on the LED wall.")
+        const o = cfg.output || {}
+        openOutput({ displayId: o.display || "", windowed: !!o.windowed })
+      }
+    } else closeOutput()
+  } else throw new Error("Unknown command")
+  return wallState()
+}
+const studioRemote = new StudioRemote({
+  run: remoteCommand,
+  key: remoteKey,
+  version: app.getVersion(),
+  targets: () => [gaz.host, ...[...gaz.heard].filter(([, at]) => Date.now() - at < 20000).map(([a]) => a)]
+})
+// a newer GazPresenter answers our hello with its panel key too: keep it for songs and Bible
+studioRemote.on("found", (g) => {
+  const addr = String(g.address || "").replace(/^::ffff:/, "")
+  if (g.dock && gaz.host && (addr === gaz.host || gaz.status().local) && gaz.mem.dockKey !== g.dock) {
+    gaz.mem.dockKey = g.dock
+    gaz.save(gaz.mem)
+  }
+})
+
 // ---------- start ----------
 app.setAppUserModelId("ng.com.gazgoc.ledstudio")
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -350,6 +444,7 @@ else {
     session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === "media" || permission === "fullscreen")
     createControl()
     gaz.start()
+    studioRemote.start().catch(() => {})
     checkLater(5000)
     const changed = () => sendControl("displays", displays())
     screen.on("display-added", changed)
@@ -362,6 +457,7 @@ else {
   })
   app.on("before-quit", () => {
     gaz.stop()
+    studioRemote.stop()
     saveStore(true)
   })
   app.on("window-all-closed", () => app.quit())

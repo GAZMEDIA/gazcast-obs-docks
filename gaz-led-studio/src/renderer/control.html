@@ -1290,6 +1290,16 @@
   };
   $('#licChange').onclick = () => { licence = Object.assign({}, licence, { registered: false }); $('#licEmail').value = ''; renderLicence(); };
   if (app.onLicence) app.onLicence(setLicence);
+  // GazPresenter (its console or Engineer remote) changed the wall
+  if (app.onRemote) app.onRemote((m) => {
+    if (!m || !m.config) return;
+    const keepGaz = cfg && cfg.lyrics && cfg.lyrics.gaz;
+    cfg = LZ.normalizeConfig(m.config);
+    if (keepGaz) cfg.lyrics.gaz = keepGaz;
+    lastPreset = m.preset || '';
+    toPreview({ type: 'config', config: JSON.parse(JSON.stringify(cfg)) });
+    renderAll();
+  });
 
   // ---------- render ----------
   function renderAll() {

@@ -1,7 +1,7 @@
 {
   "name": "gaz-led-studio",
   "productName": "GAZ LED Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Three-zone LED wall app with layers, span backgrounds and GazPresenter control",
   "author": "Gaz Group of Companies",
   "homepage": "https://gazgoc.com.ng",
