@@ -30,6 +30,14 @@ contextBridge.exposeInMainWorld("gazApp", {
     dock: (name, args) => call("gaz:dock", name, args || []),
     status: () => call("gaz:status")
   },
+  licence: {
+    get: () => call("licence:get"),
+    register: (d) => call("licence:register", d),
+    unlock: (code) => call("licence:unlock", code),
+    check: () => call("licence:check"),
+    buy: () => call("licence:buy")
+  },
+  onLicence: on("licence"),
   onConfig: on("config"),
   onGaz: on("gaz:live"),
   onGazStatus: on("gaz:status"),

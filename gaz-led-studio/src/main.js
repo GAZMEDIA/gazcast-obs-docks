@@ -2,16 +2,19 @@
 // the screen you choose. Settings are kept in settings.json in the app's data
 // folder (%APPDATA%\GAZ LED Studio).
 
-const { app, BrowserWindow, ipcMain, screen, dialog, powerSaveBlocker, Menu, shell, session } = require("electron")
+const { app, BrowserWindow, ipcMain, screen, dialog, powerSaveBlocker, Menu, shell, session, net } = require("electron")
 const path = require("path")
 const fs = require("fs")
+const os = require("os")
+const crypto = require("crypto")
 const { GazLink } = require("./gazpresenter")
+const L = require("./licence")
 
 const RENDERER = path.join(__dirname, "renderer")
 const SETTINGS = () => path.join(app.getPath("userData"), "settings.json")
 
 // ---------- settings ----------
-let store = { config: null, looks: [], presets: [], gaz: {}, window: null }
+let store = { config: null, looks: [], presets: [], gaz: {}, window: null, licence: {} }
 function loadStore() {
   try {
     store = Object.assign(store, JSON.parse(fs.readFileSync(SETTINGS(), "utf8")))
@@ -160,6 +163,55 @@ function sendOutput(ch, data) {
   if (output && !output.isDestroyed()) output.webContents.send(ch, data)
 }
 
+// ---------- registration: free trial and plans ----------
+// the same code however it was typed: B20271203-xxxxxxxx-xxxxxxxx-...
+function cleanCode(code) {
+  const c = String(code || "").replace(/[\s-]+/g, "")
+  const m = /^([BSP]\d{8})(.+)$/.exec(c)
+  return m ? m[1] + "-" + m[2].match(/.{1,8}/g).join("-") : c
+}
+function lic() {
+  store.licence = store.licence || {}
+  if (!store.licence.machine) store.licence.machine = crypto.randomUUID()
+  return store.licence
+}
+function licState() {
+  return L.licenceState(lic())
+}
+function can(feature) {
+  return L.can(licState(), feature)
+}
+function sendLicence() {
+  const st = licState()
+  sendControl("licence", st)
+  // GazPresenter's words only reach the wall on Standard and Pro
+  if (!L.can(st, "gazLive")) sendOutput("gaz:live", null)
+  if (!L.can(st, "output")) closeOutput()
+  return st
+}
+
+// ask the website: the trial per email, newer codes, revoked codes
+async function checkIn() {
+  const l = lic()
+  if (!L.validEmail(l.email)) return licState()
+  const body = { machine: l.machine, email: l.email, name: l.name || "", church: l.church || "", code: l.code || "", version: app.getVersion(), computer: os.hostname() }
+  const res = await net.fetch(L.CHECK_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok || !j.ok) throw new Error(j.message || "The website did not answer (" + res.status + ").")
+  l.server = { status: j.status, trialEnds: j.trialEnds || "", code: body.code, checkedAt: new Date().toISOString() }
+  // a plan bought, given or extended on the website comes back as a code
+  if (j.code && j.code !== l.code && L.codeInfo(l.email, j.code)) l.code = cleanCode(j.code)
+  saveStore()
+  return sendLicence()
+}
+let checkT = null
+function checkLater(ms) {
+  clearTimeout(checkT)
+  checkT = setTimeout(() => {
+    checkIn().catch(() => {}).finally(() => checkLater(24 * 3600 * 1000))
+  }, ms)
+}
+
 // ---------- GazPresenter ----------
 const gaz = new GazLink({
   memory: {},
@@ -170,6 +222,7 @@ const gaz = new GazLink({
 })
 gaz.on("status", (s) => sendControl("gaz:status", s))
 gaz.on("live", (live) => {
+  if (!can("gazLive")) return
   sendControl("gaz:live", live)
   sendOutput("gaz:live", live)
 })
@@ -178,20 +231,27 @@ gaz.on("live", (live) => {
 function handle(ch, fn) {
   ipcMain.handle(ch, async (e, ...args) => {
     try {
-      return { ok: true, data: await fn(...args) }
+      return { ok: true, data: await (ch === "state:get" ? fn(e) : fn(...args)) }
     } catch (err) {
       return { ok: false, error: err.message || String(err) }
     }
   })
 }
 
-handle("state:get", () => ({ config: store.config, looks: store.looks, presets: store.presets, gaz: gaz.live, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion() }))
+handle("state:get", (e) => ({ config: output && e && e.sender === output.webContents ? forPlan(store.config) : store.config, looks: store.looks, presets: store.presets, gaz: can("gazLive") ? gaz.live : null, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion(), licence: licState() }))
 handle("config:set", (config) => {
   store.config = config
   saveStore()
-  sendOutput("config", config)
+  sendOutput("config", forPlan(config))
   return true
 })
+// Basic: no camera or announcements layer on the wall
+function forPlan(config) {
+  if (!config || can("layers")) return config
+  const c = JSON.parse(JSON.stringify(config))
+  for (const k of ["camera", "announcements"]) if (c.layers && c.layers[k]) c.layers[k].on = false
+  return c
+}
 handle("looks:set", (looks) => {
   store.looks = Array.isArray(looks) ? looks : []
   saveStore()
@@ -203,7 +263,10 @@ handle("presets:set", (presets) => {
   return true
 })
 handle("displays:list", () => displays())
-handle("output:open", (opts) => openOutput(opts))
+handle("output:open", (opts) => {
+  if (!can("output")) throw new Error("Your free trial has ended. Register GAZ LED Studio to go live on the LED wall.")
+  return openOutput(opts)
+})
 handle("output:close", () => closeOutput())
 handle("output:identify", () => {
   // a big number on every screen for three seconds
@@ -227,8 +290,45 @@ handle("file:pick", async (kind) => {
 handle("gaz:find", () => gaz.find(true))
 handle("gaz:connect", (host) => gaz.connectTo(host).then((g) => ({ name: g.name, host: g.host })))
 handle("gaz:pair", (code) => gaz.pair(code))
-handle("gaz:action", (name, data) => gaz.action(name, data))
-handle("gaz:dock", (call, args) => gaz.dock(call, args))
+handle("gaz:action", (name, data) => {
+  if (!can("gazLive")) throw new Error("GazPresenter's words and Prev, Next and Blank come with the Standard and Pro plans.")
+  return gaz.action(name, data)
+})
+handle("gaz:dock", (call, args) => {
+  if (!can("gazControl")) throw new Error("Songs, hymns and Bible verses from GazPresenter come with the Pro plan.")
+  return gaz.dock(call, args)
+})
+handle("licence:get", () => licState())
+// start the free trial: name, email and church
+handle("licence:register", async (d) => {
+  d = d || {}
+  if (!String(d.name || "").trim()) throw new Error("Please type your name.")
+  if (!L.validEmail(d.email)) throw new Error("Please type a real email address.")
+  const l = lic()
+  const email = L.normaliseEmail(d.email)
+  if (email !== l.email) {
+    l.code = ""
+    l.server = null
+  }
+  Object.assign(l, { email, name: String(d.name).trim().slice(0, 200), church: String(d.church || "").trim().slice(0, 200) })
+  if (!l.trialStart) l.trialStart = L.localToday()
+  saveStore(true)
+  await checkIn().catch(() => {})
+  return sendLicence()
+})
+// a code bought on the website or given by Gaz Media
+handle("licence:unlock", async (code) => {
+  const l = lic()
+  const clean = cleanCode(code)
+  const info = L.codeInfo(l.email, clean)
+  if (!info) throw new Error("That code is not for " + (l.email || "this email") + ". Check that you typed the email you bought it with.")
+  l.code = clean
+  saveStore(true)
+  await checkIn().catch(() => {})
+  return sendLicence()
+})
+handle("licence:check", () => checkIn())
+handle("licence:buy", () => shell.openExternal(L.BUY_URL))
 handle("gaz:status", () => gaz.status())
 
 // ---------- start ----------
@@ -250,6 +350,7 @@ else {
     session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === "media" || permission === "fullscreen")
     createControl()
     gaz.start()
+    checkLater(5000)
     const changed = () => sendControl("displays", displays())
     screen.on("display-added", changed)
     screen.on("display-removed", (e, d) => {

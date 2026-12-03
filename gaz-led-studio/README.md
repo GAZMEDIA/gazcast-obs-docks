@@ -21,6 +21,18 @@ GazPresenter control and its own full screen output.
 - **Output:** the wall goes full screen on the screen you choose. You can fit it, stretch it, or place it pixel for pixel at X/Y for LED processors. It ignores Windows display scaling, keeps the screen awake, and closes by itself if that screen is unplugged.
 - Settings are saved in `%APPDATA%\GAZ LED Studio\settings.json`. Settings exported from GAZ LED Display for OBS import as they are: OBS-source zones become camera zones.
 
+## Registration and plans
+
+The app is free for 7 days with every feature. On first start it asks for a name and email (one trial per email). After that it needs a yearly plan from [gazgoc.com.ng/gaz-led-studio](https://gazgoc.com.ng/gaz-led-studio/):
+
+| Plan | Price | Adds |
+| --- | --- | --- |
+| Basic | $15 a year | Three zones, 50 templates, span background, typed lyrics, LED output |
+| Standard | $30 a year | Camera and announcements layers, layer presets, GazPresenter's live words with Prev, Next and Blank |
+| Pro | $45 a year | GazPresenter's songs, hymns and Bible, and the next features as they come |
+
+A plan comes as a code (`B`, `S` or `P`, the last day, then a signature of `gaz-led-studio-plan-v1|email|LETTER|YYYYMMDD`), checked offline with Gaz Media's public key (`src/licence.js`). The app also checks in with the website when it opens and once a day (`POST /wp-json/gazpresenter/v1/led-studio/check`), which keeps the trial per email, sends a newer code when a plan was bought, given or extended, and tells it when a code was revoked. Without a plan or trial, settings still work but the wall can't go live. The website side is the GazPresenter Plans plugin (GazPresenter → Licences → GAZ LED Studio).
+
 ## GazPresenter
 
 Turn on **Settings → Web outputs** in GazPresenter. GAZ LED Studio uses:
@@ -50,6 +62,7 @@ GitHub Actions (`.github/workflows/gaz-led-studio.yml`) builds `GAZ-LED-Studio-S
 - `src/main.js`: the app, its windows, the LED output, settings and messages
 - `src/preload.js`: the bridge the pages use (`window.gazApp`)
 - `src/gazpresenter.js`: finding, following and controlling GazPresenter
+- `src/licence.js`: the free trial, plan codes and what each plan unlocks
 - `src/renderer/control.html`: the app window
 - `src/renderer/wall.html`: the LED wall, used for both the output and the preview
 - `src/renderer/shared.js`: settings, zone layout, layers, presets and lyrics

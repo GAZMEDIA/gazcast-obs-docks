@@ -153,6 +153,20 @@
   #banner { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: #0d3b26; border-bottom: 1px solid var(--acc); }
   #banner.show { display: flex; }
   #banner span { flex: 1; }
+  #planBadge { padding: 3px 10px; border-radius: 20px; font-size: 12px; background: #0f1214; border-color: var(--line); color: var(--mute); white-space: nowrap; }
+  #planBadge.ok { color: var(--acc); border-color: #1f4a35; }
+  #planBadge.warn { color: var(--warn); border-color: #5a4518; }
+  #planBadge.bad { color: #fff; background: #8a1f22; border-color: #8a1f22; }
+  #licBox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #licBox .panel { width: 520px; max-width: 100%; max-height: 100%; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  #licBox h2 { margin: 0 0 4px; font-size: 18px; }
+  #licBox .state { margin: 8px 0 14px; padding: 8px 10px; border-radius: 6px; background: #0f1214; border: 1px solid var(--line); }
+  #licBox .row > label { min-width: 70px; }
+  #licBox textarea { font-family: Consolas, monospace; font-size: 12px; }
+  #licBox .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+  #licBox .tiers div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; font-size: 11.5px; color: var(--mute); }
+  #licBox .tiers b { display: block; color: var(--text); font-size: 13px; }
+  .locked { opacity: .45; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; overflow: auto; } #stage { border-right: 0; overflow: visible; } #side { min-height: 600px; } .presets { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -163,6 +177,7 @@
     <span id="gazPill" title="GazPresenter"><span class="dot" data-gazdot></span><span data-gaztext>Looking for GazPresenter…</span></span>
     <span id="ledChip" title="The LED screen (Output tab)">Looking for the LED screen…</span>
     <span id="connText"></span>
+    <button id="planBadge" title="Your GAZ LED Studio plan">Free trial</button>
     <button id="btnOutput" class="primary" title="Send the LED wall full screen to the chosen screen">▶ Go live on LED</button>
   </div>
 </header>
@@ -426,6 +441,31 @@
   </div>
 </div>
 </main>
+<div id="licBox" class="hide">
+  <div class="panel">
+    <h2 id="licTitle">Start your free trial</h2>
+    <div class="muted" id="licIntro">GAZ LED Studio is free for 7 days with every feature. Type your name and email to start.</div>
+    <div class="state hide" id="licState"></div>
+    <div id="licRegister">
+      <div class="row"><label>Name</label><input type="text" id="licName" class="grow" autocomplete="name"></div>
+      <div class="row"><label>Email</label><input type="text" id="licEmail" class="grow" autocomplete="email" placeholder="The email you buy your plan with"></div>
+      <div class="row"><label>Church</label><input type="text" id="licChurch" class="grow" placeholder="Church, ministry or company (optional)"></div>
+      <div class="row"><span class="grow"></span><button class="primary" id="licStart">Start free trial</button></div>
+    </div>
+    <div id="licUnlock" class="hide">
+      <div class="tiers">
+        <div><b>Basic · $15/year</b>Three zones, 50 templates, span background, typed lyrics, LED output</div>
+        <div><b>Standard · $30/year</b>Plus layers, presets, camera, announcements and GazPresenter's words</div>
+        <div><b>Pro · $45/year</b>Plus GazPresenter songs, hymns and Bible, and what comes next</div>
+      </div>
+      <div class="row"><button class="primary" id="licBuy">Buy a plan on gazgoc.com.ng</button><span class="muted">Your code is shown and emailed after paying.</span></div>
+      <div class="muted" style="margin-top:10px">Have a code? Paste it here (it works with <b id="licForEmail"></b> only).</div>
+      <textarea id="licCode" rows="3" placeholder="B20271203-..."></textarea>
+      <div class="row"><button class="primary" id="licUnlockBtn">Unlock</button><button id="licCheck">Check with the website</button><button id="licChange">Use another email</button><span class="grow"></span><button id="licClose">Close</button></div>
+    </div>
+    <div class="msg" id="licMsg"></div>
+  </div>
+</div>
 <script src="shared.js"></script>
 <script src="backgrounds.js"></script>
 <script>
@@ -443,6 +483,11 @@
 
   let cfg = LZ.defaultConfig();
   let looks = [], myPresets = [], displays = [], outState = { open: false }, gazStatus = { state: 'search' }, gazLive = null, lastPreset = '';
+  // the plan: { status, tier: none|basic|standard|pro, plan, ends, trialEnds, daysLeft, email }
+  let licence = { status: 'trial', tier: 'pro', registered: true };
+  const RANK = { none: 0, basic: 1, standard: 2, pro: 3 };
+  const NEEDS = { output: 'basic', layers: 'standard', gazLive: 'standard', gazControl: 'pro' };
+  const can = (f) => RANK[licence.tier || 'none'] >= RANK[NEEDS[f]];
 
   // ---------- path helpers ----------
   const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), cfg);
@@ -617,7 +662,7 @@
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
     else if (e.key === 'b' || e.key === 'B' || e.key === '.') blank();
-    else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) { const p = allPresets()[+e.key - 1]; if (p) usePreset(p.id); }
+    else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) { const p = allPresets()[+e.key - 1]; if (p && can('layers')) usePreset(p.id); }
   });
   function renderLyrics() {
     const sel = $('#songSel');
@@ -866,11 +911,13 @@
   function buildLayers() {
     $('#layers').innerHTML = LZ.LAYERS.map(([k, name, hint]) => '<div class="lyr" title="' + esc(hint) + '"><button data-lyr="' + k + '">' + esc(name) + '</button>' +
       '<input type="range" min="0" max="100" data-lyrop="' + k + '"><div class="pct" data-lyrpct="' + k + '"></div></div>').join('');
-    $$('[data-lyr]').forEach((b) => b.onclick = () => { const l = cfg.layers[b.dataset.lyr]; l.on = !l.on; lastPreset = ''; changed({ now: true }); });
+    $$('[data-lyr]').forEach((b) => b.onclick = () => { if (PAID_LAYERS.includes(b.dataset.lyr) && !can('layers')) return needPlan('Standard'); const l = cfg.layers[b.dataset.lyr]; l.on = !l.on; lastPreset = ''; changed({ now: true }); });
     $$('[data-lyrop]').forEach((r) => r.oninput = () => { cfg.layers[r.dataset.lyrop].opacity = +r.value; changed(); });
   }
+  const PAID_LAYERS = ['camera', 'announcements'];
   function renderLayers() {
     for (const [k] of LZ.LAYERS) {
+      $('[data-lyr="' + k + '"]').closest('.lyr').classList.toggle('locked', PAID_LAYERS.includes(k) && !can('layers'));
       const l = cfg.layers[k];
       $('[data-lyr="' + k + '"]').classList.toggle('on', !!l.on);
       const r = $('[data-lyrop="' + k + '"]'); if (document.activeElement !== r) r.value = l.opacity;
@@ -884,6 +931,7 @@
       .concat(myPresets.map((p, i) => Object.assign({ id: 'my-' + i, hint: 'My preset' }, p)));
   }
   function usePreset(id) {
+    if (!can('layers')) return needPlan('Standard');
     const p = allPresets().find((x) => x.id === id); if (!p) return;
     LZ.applyPreset(cfg, p); lastPreset = id; changed({ now: true });
   }
@@ -891,6 +939,7 @@
     $('#presets').innerHTML = allPresets().map((p, n) => '<div class="pre"><button data-pre="' + esc(p.id) + '"' + (p.id === lastPreset ? ' class="on"' : '') + ' title="' + esc(p.hint || '') + (n < 9 ? ' (key ' + (n + 1) + ')' : '') + '">' + esc(p.label) + '<small>' + esc(p.hint || '') + '</small></button>' +
       (p.builtin ? '' : '<button data-predel="' + esc(p.id) + '" title="Delete">✕</button>') + '</div>').join('');
     $$('[data-pre]').forEach((b) => b.onclick = () => usePreset(b.dataset.pre));
+    $('#presets').classList.toggle('locked', !can('layers'));
     $$('[data-predel]').forEach((b) => b.onclick = () => {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; return; }
       myPresets.splice(+b.dataset.predel.slice(3), 1); app.setPresets(myPresets).catch(() => {}); renderPresets();
@@ -1140,6 +1189,7 @@
   $('#dispIdentify').onclick = () => app.identify().catch(() => {});
   $('#dispRefresh').onclick = refreshDisplays;
   async function goLive(windowed) {
+    if (!can('output')) return openLicence();
     const d = chosenDisplay();
     if (!windowed && d && d.thisWindow && displays.length > 1) show('#outMsg', 'That is the screen this window is on. Pick the LED screen above.', true);
     try {
@@ -1184,6 +1234,63 @@
   $('#resetBtn').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click again to reset'; return; }
     const keep = { lyrics: cfg.lyrics, output: cfg.output, canvas: cfg.canvas }; cfg = LZ.normalizeConfig(keep); delete b.dataset.sure; b.textContent = 'Reset all'; changed({ now: true }); };
 
+  // ---------- registration: free trial and plans ----------
+  function needPlan(name) { openLicence('That needs the ' + name + ' plan (or the free trial).'); }
+  function renderLicence() {
+    const l = licence, b = $('#planBadge');
+    const day = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; } };
+    let text = 'Register', cls = 'bad';
+    if (l.status === 'trial') { text = 'Free trial · ' + l.daysLeft + (l.daysLeft === 1 ? ' day left' : ' days left'); cls = l.daysLeft <= 2 ? 'warn' : 'ok'; }
+    else if (l.status === 'active') { text = l.plan + ' · until ' + day(l.ends); cls = 'ok'; }
+    else if (l.status === 'ending') { text = l.plan + ' · ends ' + day(l.ends); cls = 'warn'; }
+    else if (l.status === 'trial_over') text = 'Trial ended · Buy a plan';
+    else if (l.status === 'ended') text = l.plan + ' ended · Renew';
+    else if (l.status === 'revoked') text = 'Licence stopped · Contact us';
+    b.textContent = text; b.className = cls;
+    const reg = !!l.registered;
+    $('#licRegister').classList.toggle('hide', reg);
+    $('#licUnlock').classList.toggle('hide', !reg);
+    $('#licClose').classList.toggle('hide', !reg);
+    $('#licForEmail').textContent = l.email || '';
+    $('#licTitle').textContent = reg ? 'Your GAZ LED Studio plan' : 'Start your free trial';
+    $('#licIntro').classList.toggle('hide', reg);
+    const st = $('#licState');
+    st.classList.toggle('hide', !reg);
+    st.textContent = {
+      trial: 'Free trial with every feature until ' + day(l.trialEnds) + '.',
+      active: l.plan + ' plan for ' + l.email + ', until ' + day(l.ends) + '.',
+      ending: l.plan + ' plan for ' + l.email + ' ends on ' + day(l.ends) + '. Renew to keep going live.',
+      trial_over: 'Your free trial ended on ' + day(l.trialEnds) + '. Buy a plan to go live on the LED wall again. Your settings are all kept.',
+      ended: 'Your ' + l.plan + ' plan ended on ' + day(l.ends) + '. Renew to go live again. Your settings are all kept.',
+      revoked: 'This licence was stopped by Gaz Media. Please contact us on WhatsApp: 0706 422 5929.'
+    }[l.status] || '';
+    renderLayers(); renderPresets();
+  }
+  function openLicence(note) {
+    $('#licBox').classList.remove('hide');
+    if (note) show('#licMsg', note, true); else $('#licMsg').classList.remove('show');
+    if (licence.name && !$('#licName').value) $('#licName').value = licence.name;
+  }
+  function closeLicence() { if (licence.registered) $('#licBox').classList.add('hide'); }
+  function setLicence(l) { if (!l) return; licence = l; renderLicence(); if (!l.registered) openLicence(); }
+  $('#planBadge').onclick = () => openLicence();
+  $('#licClose').onclick = closeLicence;
+  $('#licBuy').onclick = () => app.licence.buy().catch(() => {});
+  $('#licStart').onclick = async () => {
+    try { setLicence(await app.licence.register({ name: $('#licName').value, email: $('#licEmail').value, church: $('#licChurch').value })); show('#licMsg', 'Your free trial has started. Enjoy GAZ LED Studio!'); setTimeout(closeLicence, 1500); }
+    catch (e) { show('#licMsg', e.message, true); }
+  };
+  $('#licUnlockBtn').onclick = async () => {
+    try { setLicence(await app.licence.unlock($('#licCode').value)); $('#licCode').value = ''; show('#licMsg', 'Unlocked: ' + licence.plan + '. Thank you!'); }
+    catch (e) { show('#licMsg', e.message, true); }
+  };
+  $('#licCheck').onclick = async () => {
+    try { setLicence(await app.licence.check()); show('#licMsg', 'Checked with gazgoc.com.ng.'); }
+    catch (e) { show('#licMsg', 'Could not reach the website: ' + e.message, true); }
+  };
+  $('#licChange').onclick = () => { licence = Object.assign({}, licence, { registered: false }); $('#licEmail').value = ''; renderLicence(); };
+  if (app.onLicence) app.onLicence(setLicence);
+
   // ---------- render ----------
   function renderAll() {
     syncAll(document.querySelector('#tab-lyrics')); syncAll(document.querySelector('#tab-design')); syncAll(document.querySelector('#tab-setup'));
@@ -1200,6 +1307,7 @@
     displays = st.displays || []; outState = st.output || { open: false };
     gazStatus = st.gazStatus || gazStatus; gazLive = st.gaz || null;
     cfg.lyrics.gaz = gazLive ? Object.assign({}, gazLive) : Object.assign({}, cfg.lyrics.gaz, { on: false });
+    if (st.licence) licence = st.licence;
     $('#about').textContent = 'GAZ LED Studio ' + (st.version || '') + ' · Gaz Group of Companies · gazgoc.com.ng';
     bindAll(document);
     buildLayers(); renderLayouts(); setupDesign(); buildWalls(); buildZoneCards(); buildZoneButtons(); buildCats(); renderLooks();
@@ -1207,6 +1315,7 @@
     $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); };
     $('#preview').src = 'wall.html?preview=1';
     renderAll(); openBgEditor(); openTplEditor(); Gaz.render();
+    renderLicence(); if (!licence.registered) openLicence();
     scanCameras(false);
   }
   start();
