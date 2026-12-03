@@ -1,0 +1,82 @@
+name: Build GAZ LED Studio
+
+# Builds the standalone GAZ LED Studio app (gaz-led-studio/) for Windows x64
+# as one setup .exe (electron-builder NSIS), then saves it as a GitHub release.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "gaz-led-studio/**"
+      - ".github/workflows/gaz-led-studio.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gaz-led-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: gaz-led-studio
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gaz-led-studio/package-lock.json
+
+      - name: Read version
+        id: setup
+        run: |
+          $Pkg = Get-Content -Path package.json -Raw | ConvertFrom-Json
+          "version=$($Pkg.version)" >> $env:GITHUB_OUTPUT
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        run: npm test
+
+      - name: Build installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { throw "electron-builder failed" }
+          $Version = '${{ steps.setup.outputs.version }}'
+          Copy-Item "dist/GAZ-LED-Studio-Setup-$Version.exe" "dist/GAZ-LED-Studio-Setup.exe"
+          Get-Item dist/*.exe | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: gaz-led-studio-windows
+          path: gaz-led-studio/dist/GAZ-LED-Studio-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # Builds of main are full releases; other branches make test prereleases.
+      - name: Save as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gaz-led-studio-${{ github.run_number }}
+          name: ${{ github.ref == 'refs/heads/main' && format('GAZ LED Studio {0}', steps.setup.outputs.version) || format('GAZ LED Studio test build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          body: |
+            **Install:** download `GAZ-LED-Studio-Setup.exe`, double-click it and follow the steps.
+            If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+            Windows 10 or 11, 64-bit. No OBS needed. For lyrics and control, turn on Settings → Web outputs in GazPresenter.
+          files: gaz-led-studio/dist/GAZ-LED-Studio-Setup.exe

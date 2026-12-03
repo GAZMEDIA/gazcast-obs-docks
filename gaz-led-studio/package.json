@@ -1,0 +1,40 @@
+{
+  "name": "gaz-led-studio",
+  "productName": "GAZ LED Studio",
+  "version": "0.1.0",
+  "description": "Three-zone LED wall app with layers, span backgrounds and GazPresenter control",
+  "author": "Gaz Group of Companies",
+  "homepage": "https://gazgoc.com.ng",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-timeout=30000 test/*.test.js",
+    "mock-gaz": "node test/mock-gazpresenter.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "ng.com.gazgoc.ledstudio",
+    "productName": "GAZ LED Studio",
+    "copyright": "Gaz Group of Companies",
+    "files": ["src/**/*", "build/icon.ico", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GAZ LED Studio",
+      "artifactName": "GAZ-LED-Studio-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
+  }
+}
