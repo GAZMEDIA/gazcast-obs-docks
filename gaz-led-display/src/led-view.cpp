@@ -149,7 +149,26 @@ void LedView::Draw(void *, uint32_t cx, uint32_t cy)
 		return;
 
 	obs_video_info ovi = {};
-	if (obs_canvas_get_video_info(canvas, &ovi) && ovi.base_width && ovi.base_height && cx && cy) {
+	if (!obs_canvas_has_video(canvas) || !obs_canvas_get_video_info(canvas, &ovi)) {
+		/* no canvas video (an output was running when OBS started): draw the scene itself */
+		uint32_t w = 0, h = 0;
+		obs_source_t *scene = SceneSourceRefForRender(w, h);
+		if (scene && w && h && cx && cy) {
+			double scale = std::min((double)cx / w, (double)cy / h);
+			int vw = (int)(w * scale), vh = (int)(h * scale);
+			gs_projection_push();
+			gs_viewport_push();
+			gs_ortho(0.0f, (float)w, 0.0f, (float)h, -100.0f, 100.0f);
+			gs_set_viewport(((int)cx - vw) / 2, ((int)cy - vh) / 2, vw, vh);
+			obs_source_video_render(scene);
+			gs_viewport_pop();
+			gs_projection_pop();
+		}
+		obs_source_release(scene);
+		obs_canvas_release(canvas);
+		return;
+	}
+	if (ovi.base_width && ovi.base_height && cx && cy) {
 		/* fit the canvas inside the window, centred */
 		double scale = std::min((double)cx / ovi.base_width, (double)cy / ovi.base_height);
 		int w = (int)(ovi.base_width * scale);

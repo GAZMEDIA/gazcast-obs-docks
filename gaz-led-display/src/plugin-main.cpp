@@ -213,7 +213,10 @@ void CreatePanel()
 	/* keep the Output button right when the projector closes by itself (Esc) */
 	auto *timer = new QTimer(g_panel);
 	timer->setInterval(1000);
-	QObject::connect(timer, &QTimer::timeout, []() { UpdatePanel(); });
+	QObject::connect(timer, &QTimer::timeout, []() {
+		led::CanvasTick();
+		UpdatePanel();
+	});
 	timer->start();
 }
 

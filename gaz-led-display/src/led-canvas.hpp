@@ -42,6 +42,15 @@ obs_scene_t *CanvasScene(const char *name, bool create);
 /* A new reference for the render thread (release with obs_canvas_release). */
 obs_canvas_t *CanvasRefForRender();
 
+/* The wall's scene, for the render thread, when the canvas has no video of
+ * its own (libobs would not start it because an output was already running).
+ * The LED Wall box and the LED output then draw the scene directly, so the
+ * wall is never blank. New reference, or nullptr; release with obs_source_release. */
+obs_source_t *SceneSourceRefForRender(uint32_t &width, uint32_t &height);
+
+/* Once a second, UI thread: try again to start the canvas video if it is missing. */
+void CanvasTick();
+
 bool CanvasSize(uint32_t &width, uint32_t &height);
 bool SetCanvasSize(uint32_t width, uint32_t height);
 

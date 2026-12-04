@@ -14,6 +14,9 @@ the Free Software Foundation; either version 2 of the License, or
 #include <obs-frontend-api.h>
 #include <plugin-support.h>
 
+#include <util/platform.h>
+
+#include <atomic>
 #include <mutex>
 
 namespace led {
@@ -22,7 +25,10 @@ namespace {
 
 obs_canvas_t *g_canvas = nullptr; /* strong reference while attached */
 obs_scene_t *g_scene = nullptr;   /* strong reference while attached */
-std::mutex g_renderMutex;         /* guards g_canvas for the render thread */
+std::mutex g_renderMutex;         /* guards g_canvas and g_scene for the render thread */
+std::atomic<uint32_t> g_cfgW{1920}, g_cfgH{1080};
+obs_source_t *g_pinned = nullptr; /* the scene we keep showing while the canvas has no video */
+uint64_t g_lastRetry = 0;
 
 obs_video_info VideoInfoFor(uint32_t width, uint32_t height)
 {
@@ -58,13 +64,43 @@ obs_canvas_t *FindFrontendCanvas()
 	return found;
 }
 
+/* while the canvas has no video, nothing marks the wall's sources as on
+ * screen, so videos and browser layers would sit still: do it ourselves */
+void Unpin()
+{
+	if (!g_pinned)
+		return;
+	obs_source_dec_showing(g_pinned);
+	obs_source_dec_active(g_pinned);
+	obs_source_release(g_pinned);
+	g_pinned = nullptr;
+}
+
+void Pin()
+{
+	if (g_pinned || !g_scene)
+		return;
+	g_pinned = obs_source_get_ref(obs_scene_get_source(g_scene));
+	if (!g_pinned)
+		return;
+	obs_source_inc_active(g_pinned);
+	obs_source_inc_showing(g_pinned);
+	obs_log(LOG_WARNING, "LED canvas has no video yet (an output was running); drawing the wall scene directly");
+}
+
 void SetScene(obs_scene_t *scene)
 {
 	if (scene == g_scene)
 		return;
-	if (g_scene)
-		obs_scene_release(g_scene);
-	g_scene = scene ? obs_scene_get_ref(scene) : nullptr;
+	Unpin();
+	obs_scene_t *old;
+	{
+		std::lock_guard<std::mutex> lock(g_renderMutex);
+		old = g_scene;
+		g_scene = scene ? obs_scene_get_ref(scene) : nullptr;
+	}
+	if (old)
+		obs_scene_release(old);
 	if (g_canvas)
 		obs_canvas_set_channel(g_canvas, 0, g_scene ? obs_scene_get_source(g_scene) : nullptr);
 }
@@ -77,6 +113,8 @@ void CanvasAttach()
 
 	uint32_t width, height;
 	ConfigSize(width, height);
+	g_cfgW = width;
+	g_cfgH = height;
 
 	obs_canvas_t *canvas = FindFrontendCanvas();
 	if (!canvas) {
@@ -110,11 +148,12 @@ void CanvasAttach()
 
 void CanvasDetach()
 {
+	Unpin();
+	std::lock_guard<std::mutex> lock(g_renderMutex);
 	if (g_scene) {
 		obs_scene_release(g_scene);
 		g_scene = nullptr;
 	}
-	std::lock_guard<std::mutex> lock(g_renderMutex);
 	if (g_canvas) {
 		obs_canvas_release(g_canvas);
 		g_canvas = nullptr;
@@ -165,6 +204,35 @@ obs_canvas_t *CanvasRefForRender()
 	return g_canvas ? obs_canvas_get_ref(g_canvas) : nullptr;
 }
 
+obs_source_t *SceneSourceRefForRender(uint32_t &width, uint32_t &height)
+{
+	width = g_cfgW;
+	height = g_cfgH;
+	std::lock_guard<std::mutex> lock(g_renderMutex);
+	return g_scene ? obs_source_get_ref(obs_scene_get_source(g_scene)) : nullptr;
+}
+
+void CanvasTick()
+{
+	if (!g_canvas)
+		return;
+	if (obs_canvas_has_video(g_canvas)) {
+		Unpin();
+		return;
+	}
+	Pin();
+	const uint64_t now = os_gettime_ns();
+	if (now - g_lastRetry < 5000000000ULL)
+		return;
+	g_lastRetry = now;
+	uint32_t width = g_cfgW, height = g_cfgH;
+	obs_video_info ovi = VideoInfoFor(width, height);
+	if (obs_canvas_reset_video(g_canvas, &ovi)) {
+		obs_log(LOG_INFO, "LED canvas video started (%ux%u)", width, height);
+		Unpin();
+	}
+}
+
 bool CanvasSize(uint32_t &width, uint32_t &height)
 {
 	obs_video_info ovi = {};
@@ -187,6 +255,8 @@ bool SetCanvasSize(uint32_t width, uint32_t height)
 	/* libobs refuses while any output (stream, recording, virtual camera) runs */
 	if (!obs_canvas_reset_video(g_canvas, &ovi))
 		return false;
+	g_cfgW = width;
+	g_cfgH = height;
 	obs_data_set_int(Config(), "width", width);
 	obs_data_set_int(Config(), "height", height);
 	ConfigSave();
