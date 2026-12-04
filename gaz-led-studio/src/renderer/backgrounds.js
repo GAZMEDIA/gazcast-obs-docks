@@ -426,12 +426,18 @@
   // ---------------- one shared animation loop for all canvases ----------------
   const live = new Set();
   let running = false, fps = 30, lastFrame = 0;
+  let slow = 0;
   function loop(now) {
+    if (!live.size) { running = false; return; }   // nothing animating: the loop sleeps
     requestAnimationFrame(loop);
     if (now - lastFrame < 1000 / fps - 2) return;
     lastFrame = now;
-    const t = now / 1000;
+    const t = now / 1000, t0 = performance.now();
     for (const r of live) r.frame(t);
+    // a frame took longer than it may: draw less often until the computer keeps up
+    const took = performance.now() - t0;
+    slow = took > 1000 / fps * 0.7 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow > 8 && fps > 10) { fps = Math.max(10, fps - 5); slow = 0; }
   }
 
   class Renderer {
@@ -443,7 +449,8 @@
       this.r = resolve(id, overrides, theme || {}, custom);
     }
     frame(t) {
-      if (!this.r || !this.canvas.isConnected) return;
+      // nothing to draw for a canvas nobody can see (closed tab, hidden panel, minimised window)
+      if (!this.r || !this.canvas.isConnected || document.hidden || this.canvas.offsetParent === null) return;
       const { P, C, draw } = this.r, W = this.canvas.width, H = this.canvas.height;
       this.ctx.save(); try { draw(this.ctx, W, H, t, P, C, this.S); } catch (e) { console.error(e); } this.ctx.restore();
     }
@@ -451,5 +458,5 @@
     stop() { live.delete(this); }
   }
 
-  global.LedBackgrounds = { TEMPLATES, PARAMS, COLOR_PARAMS, DEFAULT_COLORS, RENDERERS: Object.keys(R), Renderer, resolve, findTemplate, setFps: (f) => { fps = f; } };
+  global.LedBackgrounds = { TEMPLATES, PARAMS, COLOR_PARAMS, DEFAULT_COLORS, RENDERERS: Object.keys(R), Renderer, resolve, findTemplate, setFps: (f) => { fps = f; }, getFps: () => fps };
 })(typeof window !== 'undefined' ? window : globalThis);

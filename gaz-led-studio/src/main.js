@@ -16,6 +16,29 @@ const LZ = globalThis.LedZones
 const RENDERER = path.join(__dirname, "renderer")
 const SETTINGS = () => path.join(app.getPath("userData"), "settings.json")
 
+// a laptop or older PC: the wall draws less so the app stays smooth
+const WEAK = os.cpus().length <= 4 || os.totalmem() < 8.5 * 1024 ** 3
+
+// Some laptop graphics drivers freeze Electron apps. The graphics card can be
+// turned off (Output tab), and is turned off by itself after it crashes twice.
+let gpuNote = ""
+try {
+  const early = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "settings.json"), "utf8"))
+  if (early && early.gpuOff) {
+    app.disableHardwareAcceleration()
+    if (early.gpuOff === "auto") gpuNote = "The graphics card stopped working twice, so GAZ LED Studio is drawing without it. You can turn it back on in Output."
+  }
+} catch {}
+let gpuCrashes = 0
+app.on("child-process-gone", (e, details) => {
+  if (details.type !== "GPU" || details.reason === "clean-exit") return
+  gpuCrashes++
+  if (gpuCrashes >= 2 && !store.gpuOff) {
+    store.gpuOff = "auto"
+    saveStore(true)
+  }
+})
+
 // ---------- settings ----------
 let store = { config: null, looks: [], presets: [], gaz: {}, window: null, licence: {}, remote: {} }
 function loadStore() {
@@ -58,7 +81,8 @@ function createControl() {
     title: "GAZ LED Studio",
     backgroundColor: "#14171a",
     icon: path.join(__dirname, "..", "build", "icon.ico"),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    // the preview rests while this window is minimised; only the LED output never does
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: true }
   })
   if (b.maximized) control.maximize()
   control.loadFile(path.join(RENDERER, "control.html"))
@@ -100,6 +124,11 @@ function displays() {
 function openOutput({ displayId, windowed } = {}) {
   closeOutput()
   const all = screen.getAllDisplays()
+  let note = ""
+  if (all.length < 2 && !windowed) {
+    windowed = true
+    note = "Only one screen is connected, so the LED output opened in a window. Plug in the LED screen and press Send to LED screen again."
+  }
   const d = all.find((x) => String(x.id) === String(displayId)) || all.find((x) => x.id !== screen.getPrimaryDisplay().id) || screen.getPrimaryDisplay()
   const b = d.bounds
   output = new BrowserWindow({
@@ -139,9 +168,28 @@ function openOutput({ displayId, windowed } = {}) {
     if (input.type === "keyDown" && input.key === "Escape") closeOutput()
   })
   outputInfo = { displayId: String(d.id), windowed: !!windowed, label: d.label || "", bounds: d.bounds }
+  watchOutput(output, { displayId: String(d.id), windowed: !!windowed })
   if (!blocker) blocker = powerSaveBlocker.start("prevent-display-sleep")
   sendControl("output:state", outputState())
-  return outputState()
+  return { ...outputState(), note }
+}
+
+// the LED output must keep going: a stuck page is reloaded, a crashed one opened again
+function watchOutput(win, opts) {
+  let stuck = null
+  win.on("unresponsive", () => {
+    clearTimeout(stuck)
+    stuck = setTimeout(() => {
+      if (output === win && !win.isDestroyed()) win.webContents.reload()
+    }, 8000)
+  })
+  win.on("responsive", () => clearTimeout(stuck))
+  win.webContents.on("render-process-gone", (e, details) => {
+    if (output !== win || details.reason === "clean-exit") return
+    setTimeout(() => {
+      if (output === win) openOutput(opts)
+    }, 1000)
+  })
 }
 function closeOutput() {
   if (output && !output.isDestroyed()) output.destroy()
@@ -241,7 +289,12 @@ function handle(ch, fn) {
   })
 }
 
-handle("state:get", (e) => ({ config: output && e && e.sender === output.webContents ? forPlan(store.config) : store.config, looks: store.looks, presets: store.presets, gaz: can("gazLive") ? gaz.live : null, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion(), licence: licState() }))
+handle("gpu:set", (on) => {
+  store.gpuOff = on ? false : "user"
+  saveStore(true)
+  return true
+})
+handle("state:get", (e) => ({ weak: WEAK, gpu: !store.gpuOff, gpuNote, config: output && e && e.sender === output.webContents ? forPlan(store.config) : store.config, looks: store.looks, presets: store.presets, gaz: can("gazLive") ? gaz.live : null, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion(), licence: licState() }))
 handle("config:set", (config) => {
   store.config = config
   saveStore()

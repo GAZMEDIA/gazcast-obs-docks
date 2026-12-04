@@ -69,7 +69,7 @@
       canvas: { w: 1920, h: 1080 },   // the LED wall's own pixel size
       offset: { x: 0, y: 0 },         // where the wall sits on the output screen (LED processors usually map from top-left)
       // the LED output window
-      output: { display: '', scale: 'fit', windowed: false },   // scale: fit (fill the screen) | pixel (1:1 at X/Y)
+      output: { display: '', scale: 'fit', windowed: false, perf: 'auto' },   // perf: auto | smooth (laptops) | quality   // scale: fit (fill the screen) | pixel (1:1 at X/Y)
       // the layers, bottom to top
       layers: {
         background: { on: true, opacity: 100 },    // the span background: one picture across the whole wall
@@ -393,7 +393,19 @@
     return cfg;
   }
 
+  // How hard the wall works. smooth: for laptops and older PCs.
+  // scale: canvas pixels per wall pixel; fps: animation frames a second.
+  const PERF = {
+    quality: { output: { scale: 1, fps: 30 }, preview: { scale: 0.4, fps: 15 } },
+    smooth:  { output: { scale: 0.5, fps: 20 }, preview: { scale: 0.25, fps: 8 } }
+  };
+  function perfMode(cfg, weak) {
+    const m = cfg && cfg.output && cfg.output.perf;
+    return m === 'smooth' || m === 'quality' ? m : (weak ? 'smooth' : 'quality');
+  }
+
   global.LedZones = {
+    PERF, perfMode,
     MODES, LAYOUTS, applyLayout, songSlides, lyricsFor, fromGaz,
     LAYERS, LAYER_PRESETS, capturePreset, applyPreset,
     WALLS, MAX_PARTS, columns, threeParts, newPartId, cleanParts, ensureZones, zoneIds, roles, setZoneMode, applyByRole,

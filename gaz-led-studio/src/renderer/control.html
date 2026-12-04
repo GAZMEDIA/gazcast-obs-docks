@@ -422,6 +422,11 @@
       <option value="fit">Fit the whole wall on the screen</option>
       <option value="pixel">Pixel for pixel at X/Y (LED processors)</option>
       <option value="stretch">Stretch to fill the screen</option></select></div>
+    <div class="row"><label>Performance</label><select data-bind="output.perf" class="grow" id="perfSel">
+      <option value="auto">Automatic (smooth on laptops)</option>
+      <option value="smooth">Smooth: for laptops and older PCs</option>
+      <option value="quality">Best picture: for strong PCs</option></select></div>
+    <div class="row"><label><input type="checkbox" id="gpuOn"> Use the graphics card</label><span class="muted" id="gpuNote">Untick only if the app freezes or the screen flickers. Takes effect when the app opens again.</span></div>
     <div class="row" id="offsetRow"><label>Position X/Y</label>X <input type="number" data-bind="offset.x" data-type="num"> Y <input type="number" data-bind="offset.y" data-type="num"></div>
   </div>
   <div class="card"><h3>3. Go live</h3>
@@ -865,13 +870,20 @@
     if (sig !== galleryDrawn) {
       galleryDrawn = sig;
       $('#gallery').innerHTML = list.map((t) => '<div class="tile" data-t="' + esc(t.id) + '"><canvas width="240" height="135"></canvas><span>' + esc(t.name) + '</span><em>' + esc(t.cat) + '</em></div>').join('');
-      $$('.tile').forEach((tile) => {
-        const cv = $('canvas', tile), r = new BG.Renderer(cv);
-        r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates);
-        for (let i = 0; i < 25; i++) r.frame(4 + i / 30);   // still frame
-        tile.onmouseenter = () => r.start(); tile.onmouseleave = () => r.stop();
+      const tiles = $$('.tile'), mine = galleryDrawn;
+      let at = 0;
+      const still = () => {   // one still frame per tile, a few at a time, so the window never freezes
+        if (galleryDrawn !== mine) return;
+        const end = Math.min(tiles.length, at + 4);
+        for (; at < end; at++) { const t = tiles[at]; t._r.set(t.dataset.t, cfg.theme, {}, cfg.customTemplates); t._r.frame(4.8); }
+        if (at < tiles.length) setTimeout(still, 16);
+      };
+      tiles.forEach((tile) => {
+        const cv = $('canvas', tile), r = new BG.Renderer(cv); tile._r = r;
+        tile.onmouseenter = () => { r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates); r.start(); }; tile.onmouseleave = () => r.stop();
         tile.onclick = () => { selTpl = tile.dataset.t; markSel(); openTplEditor(); };
       });
+      setTimeout(still, 0);
     }
     markSel();
   }
@@ -1196,6 +1208,7 @@
       outState = await app.openOutput({ displayId: d ? d.id : '', windowed: !!windowed });
       if (!windowed && d && !(d.thisWindow && displays.length > 1)) show('#outMsg', 'Live on screen ' + d.index + ' (' + d.label + ').');
       if (windowed) show('#outMsg', 'Opened in a window.');
+      if (outState.note) show('#outMsg', outState.note);
     } catch (e) { show('#outMsg', e.message, true); }
     renderOutput();
   }
@@ -1209,6 +1222,7 @@
     b.textContent = outState.open ? '■ Stop LED output' : '▶ Go live on LED';
     $('#connText').textContent = outState.open ? 'LED output on ' + (outState.windowed ? 'a window' : 'screen ' + (d ? d.index + ' (' + d.label + ')' : '')) : 'LED output off';
     $('#previewTag').textContent = outState.open ? '● LIVE' : 'Preview'; $('#previewTag').classList.toggle('live', !!outState.open);
+    toPreview({ type: 'output', open: !!outState.open });
   }
   app.onOutput((s) => { outState = s || { open: false }; renderOutput(); });
   app.onDisplays((list) => { displays = list || []; screensChanged(displays, false); renderDisplays(); });
@@ -1322,8 +1336,11 @@
     bindAll(document);
     buildLayers(); renderLayouts(); setupDesign(); buildWalls(); buildZoneCards(); buildZoneButtons(); buildCats(); renderLooks();
     screensChanged(displays, true);
-    $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); };
-    $('#preview').src = 'wall.html?preview=1';
+    $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); toPreview({ type: 'output', open: !!outState.open }); };
+    $('#preview').src = 'wall.html?preview=1' + (st.weak ? '&weak=1' : '');
+    $('#gpuOn').checked = st.gpu !== false;
+    if (st.gpuNote) show('#outMsg', st.gpuNote, true);
+    $('#gpuOn').onchange = () => app.setGpu($('#gpuOn').checked).then(() => show('#outMsg', 'Close and open GAZ LED Studio for this to take effect.')).catch((e) => show('#outMsg', e.message, true));
     renderAll(); openBgEditor(); openTplEditor(); Gaz.render();
     renderLicence(); if (!licence.registered) openLicence();
     scanCameras(false);

@@ -91,7 +91,15 @@
   document.body.classList.toggle('preview', PREVIEW);
 
   let cfg = LZ.defaultConfig();
-  let gazLive = null;   // GazPresenter's live words, kept apart from the saved settings
+  let gazLive = null;
+  // laptops and older PCs (from the app) and whether the LED output is open (preview only)
+  let weak = q.get('weak') === '1', outputOpen = false;
+  let RES = 1;   // canvas pixels per wall pixel
+  function applyPerf() {
+    const P = LZ.PERF[LZ.perfMode(cfg, weak)][OUTPUT ? 'output' : 'preview'];
+    window.LedBackgrounds.setFps(P.fps);
+    RES = P.scale;
+  }   // GazPresenter's live words, kept apart from the saved settings
 
   // ---------- helpers ----------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -131,7 +139,7 @@
   const bgRenderer = new window.LedBackgrounds.Renderer(canvas);
   function applyBackground() {
     const th = cfg.theme;
-    canvas.width = +cfg.canvas.w; canvas.height = +cfg.canvas.h;
+    canvas.width = Math.max(16, Math.round(+cfg.canvas.w * RES)); canvas.height = Math.max(9, Math.round(+cfg.canvas.h * RES));
     const isFile = th.background === '_video' || th.background === '_image';
     bgRenderer.set(isFile ? 'solid' : th.background, th, th.bgParams, cfg.customTemplates);
     canvas.style.opacity = isFile ? 1 : th.bgIntensity / 100;
@@ -165,9 +173,12 @@
     const targets = c.span ? [{ key: 'wall', x: 0, y: 0, w: +cfg.canvas.w, h: +cfg.canvas.h, r: 0 }]
       : LZ.zoneIds(cfg).filter((k) => cfg.zones[k].mode === 'camera' && zones[k]).map((k) => ({ key: k, x: zones[k].inner.x, y: zones[k].inner.y, w: zones[k].inner.w, h: zones[k].inner.h, r: zones[k].innerRadius }));
     const wanted = layerOn && c.device && targets.length;
-    const sig = JSON.stringify([wanted, targets, c]);
+    // the preview leaves the camera to the LED output while it is open: one webcam, opened once
+    const shared = PREVIEW && outputOpen;
+    const sig = JSON.stringify([wanted, targets, c, shared]);
     if (sig === camSig) return; camSig = sig;
     if (!wanted) { camLayer.innerHTML = ''; stopCamera(); return; }
+    if (shared) { stopCamera(); camLayer.innerHTML = targets.map((t) => '<div class="placeholder" style="inset:auto;left:' + t.x + 'px;top:' + t.y + 'px;width:' + t.w + 'px;height:' + t.h + 'px">Camera<br>on the LED output</div>').join(''); return; }
     const stream = await cameraStream();
     if (sig !== camSig) return;   // changed while the camera was starting
     if (!stream) { camLayer.innerHTML = PREVIEW ? '<div class="placeholder" style="inset:auto;left:0;top:0;width:100%;height:100%">Camera: ' + esc(camErr) + '</div>' : ''; return; }
@@ -221,7 +232,7 @@
         return '<video class="fill" src="' + esc(LZ.toUrl(z.video)) + '" autoplay loop muted playsinline style="object-fit:' + of + '"></video>';
       }
       case 'template':
-        return '<canvas class="fill tpl" width="' + Math.round(r.w) + '" height="' + Math.round(r.h) + '"></canvas>';
+        return '<canvas class="fill tpl" width="' + Math.max(8, Math.round(r.w * RES)) + '" height="' + Math.max(8, Math.round(r.h * RES)) + '"></canvas>';
       case 'lyrics': {
         const L = cfg.lyrics, lines = LZ.lyricsFor(cfg, key);
         const px = Math.max(10, Math.min(r.w * 0.085, r.h * 0.1) * (L.size / 100));
@@ -270,7 +281,7 @@
       const extra = z.mode === 'lyrics' ? [cfg.lyrics.font, cfg.lyrics.size, cfg.lyrics.color, cfg.lyrics.highlight, cfg.lyrics.uppercase, cfg.lyrics.align, cfg.lyrics.box, cfg.lyrics.boxColor, cfg.lyrics.boxOpacity, cfg.lyrics.shadow, cfg.lyrics.fade, LZ.lyricsFor(cfg, key)]
         : z.mode === 'camera' ? [cfg.layers.camera.on, cfg.camera.device, cfg.camera.label]
         : z.mode === 'template' ? [cfg.customTemplates[z.template], th.edge1, th.edge2, th.base, th.base2] : [];
-      const sig = JSON.stringify([z, r.inner.w, r.inner.h, th.mode, th.accent, th.text, th.font, th.glow, PREVIEW, extra]);
+      const sig = JSON.stringify([z, r.inner.w, r.inner.h, th.mode, th.accent, th.text, th.font, th.glow, PREVIEW, RES, extra]);
       if (zoneSig[key] !== sig) {
         zoneSig[key] = sig;
         if (zoneRenderers[key]) { zoneRenderers[key].stop(); delete zoneRenderers[key]; }
@@ -398,7 +409,8 @@
     root.style.background = cfg.theme.base;
     fit();
     const zones = LZ.computeZones(cfg);
-    const bgSig = JSON.stringify([cfg.canvas, cfg.theme, cfg.customTemplates[cfg.theme.background]]);
+    applyPerf();
+    const bgSig = JSON.stringify([cfg.canvas, cfg.theme, cfg.customTemplates[cfg.theme.background], RES]);
     if (bgSig !== lastBgSig) { lastBgSig = bgSig; applyBackground(); }
     renderLayers();
     renderPanels(zones);
@@ -406,6 +418,13 @@
     renderCover();
     renderAnnounce();
     renderCamera(zones).catch((e) => console.warn(e));
+    syncRunning();
+  }
+  // a layer that is off draws nothing
+  function syncRunning() {
+    const bgOn = cfg.layers.background.on && !['_video', '_image'].includes(cfg.theme.background);
+    bgOn ? bgRenderer.start() : bgRenderer.stop();
+    for (const zr of Object.values(zoneRenderers)) cfg.layers.content.on ? zr.start() : zr.stop();
   }
 
   function setConfig(c) { cfg = LZ.normalizeConfig(c); render(); }
@@ -417,16 +436,16 @@
     const d = e.data; if (!d || d.app !== LZ.APP) return;
     if (d.type === 'config') setConfig(d.config);
     if (d.type === 'gaz') setGaz(d.gaz);
+    if (d.type === 'output') { const was = outputOpen; outputOpen = !!d.open; if (was !== outputOpen) render(); }
   });
   // the LED output: from the app
   if (app) {
     app.onConfig((c) => setConfig(c));
     app.onGaz((g) => setGaz(g));
-    app.getState().then((s) => { if (s && s.config) cfg = LZ.normalizeConfig(s.config); if (s && s.gaz) gazLive = s.gaz; render(); });
+    app.getState().then((s) => { if (s && s.weak) weak = true; if (s && s.config) cfg = LZ.normalizeConfig(s.config); if (s && s.gaz) gazLive = s.gaz; render(); });
   }
 
   render();
-  bgRenderer.start();
   window.LedWall = { setConfig, setGaz, getConfig: () => cfg };
 })();
 </script>

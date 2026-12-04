@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("gazApp", {
   closeOutput: () => call("output:close"),
   identify: () => call("output:identify"),
   pickFile: (kind) => call("file:pick", kind),
+  setGpu: (on) => call("gpu:set", on),
   gaz: {
     find: () => call("gaz:find"),
     connect: (host) => call("gaz:connect", host),
