@@ -1,0 +1,1355 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GAZ LED Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+
+  :root { --bg:#14171a; --card:#1d2125; --line:#2c3238; --text:#e6ece9; --mute:#8e9a95; --acc:#19ff9c; --acc2:#0bbf75; --warn:#ffb020; --bad:#ff4d4f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+  body { padding-bottom: 40px; }
+  header { position: sticky; top: 0; z-index: 5; background: #0e1012; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+  .brand { font-weight: 700; letter-spacing: .05em; color: var(--acc); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); flex: none; }
+  .dot.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+  .dot.wait { background: #e0a030; }
+  body.plugin .wsonly, body:not(.plugin) .pluginonly { display: none !important; }
+  .ws3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ws3 button.on { outline: 2px solid var(--acc); }
+  .gazline { align-items: center; gap: 8px; }
+  #connText { color: var(--mute); font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav { display: flex; overflow-x: auto; }
+  nav button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mute); padding: 8px 6px; font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button.active { color: var(--text); border-bottom-color: var(--acc); }
+  section.tab { display: none; padding: 8px; }
+  section.tab.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); display: flex; align-items: center; gap: 6px; }
+  .card h3 .sp { flex: 1; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+  .row > label { min-width: 92px; color: var(--mute); }
+  .row > .grow, .grow { flex: 1; min-width: 0; }
+  input, select, textarea, button { font: inherit; color: var(--text); }
+  input[type=text], input[type=number], input[type=password], select, textarea { background: #0f1214; border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; min-width: 0; }
+  input[type=number] { width: 80px; }
+  textarea { width: 100%; resize: vertical; }
+  input[type=range] { flex: 1; min-width: 80px; accent-color: var(--acc); }
+  input[type=checkbox] { accent-color: var(--acc); }
+  .val { width: 44px; text-align: right; color: var(--mute); font-variant-numeric: tabular-nums; }
+  button { background: #2a3036; border: 1px solid #3a4148; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: var(--acc2); }
+  button.primary { background: var(--acc2); border-color: var(--acc2); color: #001b0e; font-weight: 600; }
+  button.big { padding: 12px 10px; font-size: 15px; font-weight: 700; }
+  button.on { background: var(--acc); color: #001b0e; border-color: var(--acc); }
+  button.danger { border-color: #6b2b2b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .muted { color: var(--mute); font-size: 12px; }
+  .msg { padding: 6px 8px; border-radius: 5px; background: #102018; border: 1px solid #1f4a35; margin: 6px 0; display: none; white-space: pre-wrap; }
+  .msg.err { background: #2a1214; border-color: #5a2328; }
+  .msg.show { display: block; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+  .swatches span { width: 17px; height: 17px; border-radius: 3px; cursor: pointer; border: 1px solid rgba(255,255,255,.25); }
+  .swatches span:hover { transform: scale(1.15); }
+  .colorf { margin: 6px 0; }
+  .colorf .top { display: flex; align-items: center; gap: 6px; }
+  .colorf .top label { min-width: 92px; color: var(--mute); }
+  .colorf input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+  .colorf input[type=text] { width: 86px; }
+  .zonehead { display: flex; gap: 6px; align-items: center; }
+  .zonehead b { font-size: 14px; }
+  .modes { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .modes button { padding: 4px 7px; font-size: 12px; }
+  .layouts button { text-align: left; }
+  .slides { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; margin-top: 6px; }
+  .slide { text-align: left; padding: 6px 8px; white-space: pre-wrap; font-size: 12px; line-height: 1.3; }
+  .slide.live { background: #0d3b26; border-color: var(--acc); }
+  .slide i { color: var(--mute); font-style: normal; margin-right: 6px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .tile { position: relative; border: 2px solid transparent; border-radius: 6px; overflow: hidden; cursor: pointer; background: #000; }
+  .tile.sel { border-color: var(--acc); }
+  .tile canvas { display: block; width: 100%; aspect-ratio: 16/9; }
+  .tile span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; font-size: 11px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .tile em { position: absolute; top: 3px; right: 4px; font-size: 10px; font-style: normal; color: #ccc; background: rgba(0,0,0,.5); padding: 0 4px; border-radius: 3px; }
+  .editor canvas { width: 100%; aspect-ratio: 16/9; border-radius: 6px; display: block; background: #000; }
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .looks .look { display: flex; gap: 2px; }
+  .looks .look button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preview { width: 100%; aspect-ratio: 16/9; border: 1px solid var(--line); border-radius: 6px; background: #000; display: block; }
+  .kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; color: var(--mute); }
+  .hide { display: none !important; }
+
+  /* ---- desktop layout: the wall on the left, settings on the right ---- */
+  html, body { height: 100%; }
+  body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  header .bar { padding: 8px 12px; gap: 10px; }
+  header .brand { font-size: 14px; }
+  #gazPill { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; color: var(--mute); font-size: 12px; max-width: 420px; cursor: pointer; }
+  #gazPill span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #btnOutput.live { background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(420px, 1.35fr) minmax(380px, 1fr); min-height: 0; }
+  #stage { overflow-y: auto; overflow-x: hidden; padding: 10px; border-right: 1px solid var(--line); }
+  #side { display: flex; flex-direction: column; min-height: 0; }
+  #side nav { background: #0e1012; border-bottom: 1px solid var(--line); flex: none; }
+  #side .tabs { overflow: auto; flex: 1; }
+  .preview { aspect-ratio: auto; }
+  #previewWrap { position: relative; background: #000; border-radius: 8px; border: 1px solid var(--line); overflow: hidden; }
+  #previewWrap iframe { display: block; width: 100%; border: 0; background: #000; }
+  #previewWrap .tag { position: absolute; left: 8px; top: 8px; font-size: 11px; padding: 2px 7px; border-radius: 3px; background: rgba(0,0,0,.6); color: var(--mute); }
+  #previewWrap .tag.live { background: #c62828; color: #fff; }
+  .layers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .lyr { border: 1px solid var(--line); border-radius: 7px; padding: 6px; background: #15191c; }
+  .lyr button { width: 100%; font-weight: 700; padding: 7px 4px; }
+  .lyr input[type=range] { width: 100%; min-width: 0; margin-top: 6px; }
+  .lyr .pct { font-size: 11px; color: var(--mute); text-align: center; }
+  .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .presets .pre { display: flex; gap: 2px; min-width: 0; }
+  .lyr { min-width: 0; }
+  .presets .pre button:first-child { flex: 1; min-width: 0; text-align: left; overflow: hidden; }
+  .presets .pre small { display: block; color: var(--mute); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .presets .pre button.on { background: #0d3b26; border-color: var(--acc); color: var(--text); }
+  .nowtext { white-space: pre-wrap; background: #0f1214; border: 1px solid var(--line); border-radius: 6px; padding: 8px; min-height: 52px; font-size: 14px; }
+  .nexttext { white-space: pre-wrap; color: var(--mute); font-size: 12px; margin-top: 4px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .list { max-height: 300px; overflow: auto; display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+  .list button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list button small { color: var(--mute); margin-left: 6px; }
+  .disp { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .disp button { text-align: left; padding: 8px; }
+  .disp button.on { background: #0d3b26; color: var(--text); border-color: var(--acc); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #2c3238; border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .disp small { display: block; color: var(--mute); }
+  /* wall designer */
+  .designer { position: relative; width: 100%; background: #0b0d0f; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; user-select: none; touch-action: none; }
+  .designer .part { position: absolute; box-sizing: border-box; padding: 2px; }
+  .designer .part > div { position: absolute; inset: 2px; border: 2px solid #2f6b52; border-radius: 4px; background: #11231b; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; text-align: center; }
+  .designer .part.sel > div { border-color: var(--acc); background: #0d3b26; box-shadow: 0 0 0 1px var(--acc); }
+  .designer .part b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 3px; }
+  .designer .part small { font-size: 10px; color: var(--mute); white-space: nowrap; }
+  .designer .part i { font-style: normal; font-size: 10px; color: var(--acc); }
+  .designer .h { position: absolute; z-index: 2; }
+  .designer .h::after { content: ''; position: absolute; background: var(--acc); border-radius: 3px; opacity: .55; }
+  .designer .h:hover::after, .designer .h.drag::after { opacity: 1; }
+  .designer .hR { top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; }
+  .designer .hR::after { left: 5px; width: 4px; top: 30%; bottom: 30%; }
+  .designer .hB { left: 0; right: 0; height: 14px; margin-top: -7px; cursor: ns-resize; }
+  .designer .hB::after { top: 5px; height: 4px; left: 30%; right: 30%; }
+  .walls { display: flex; flex-wrap: wrap; gap: 4px; }
+  .walls button { padding: 5px 9px; }
+  .walls button.big1 { min-width: 34px; font-weight: 700; }
+  .pnum { width: 66px !important; }
+  details.card > summary { cursor: pointer; list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary .zonehead::before { content: '▸'; color: var(--mute); margin-right: 2px; }
+  details.card[open] > summary .zonehead::before { content: '▾'; }
+  details.card > summary .zonehead small { color: var(--mute); font-weight: 400; }
+  #ledChip { font-size: 12px; color: var(--mute); padding: 3px 10px; border: 1px solid var(--line); border-radius: 20px; cursor: pointer; white-space: nowrap; }
+  #ledChip.found { color: var(--text); border-color: #1f4a35; }
+  #banner { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: #0d3b26; border-bottom: 1px solid var(--acc); }
+  #banner.show { display: flex; }
+  #banner span { flex: 1; }
+  #planBadge { padding: 3px 10px; border-radius: 20px; font-size: 12px; background: #0f1214; border-color: var(--line); color: var(--mute); white-space: nowrap; }
+  #planBadge.ok { color: var(--acc); border-color: #1f4a35; }
+  #planBadge.warn { color: var(--warn); border-color: #5a4518; }
+  #planBadge.bad { color: #fff; background: #8a1f22; border-color: #8a1f22; }
+  #licBox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #licBox .panel { width: 520px; max-width: 100%; max-height: 100%; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  #licBox h2 { margin: 0 0 4px; font-size: 18px; }
+  #licBox .state { margin: 8px 0 14px; padding: 8px 10px; border-radius: 6px; background: #0f1214; border: 1px solid var(--line); }
+  #licBox .row > label { min-width: 70px; }
+  #licBox textarea { font-family: Consolas, monospace; font-size: 12px; }
+  #licBox .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+  #licBox .tiers div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; font-size: 11.5px; color: var(--mute); }
+  #licBox .tiers b { display: block; color: var(--text); font-size: 13px; }
+  .locked { opacity: .45; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; overflow: auto; } #stage { border-right: 0; overflow: visible; } #side { min-height: 600px; } .presets { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="brand">GAZ LED STUDIO</span>
+    <span id="gazPill" title="GazPresenter"><span class="dot" data-gazdot></span><span data-gaztext>Looking for GazPresenter…</span></span>
+    <span id="ledChip" title="The LED screen (Output tab)">Looking for the LED screen…</span>
+    <span id="connText"></span>
+    <button id="planBadge" title="Your GAZ LED Studio plan">Free trial</button>
+    <button id="btnOutput" class="primary" title="Send the LED wall full screen to the chosen screen">▶ Go live on LED</button>
+  </div>
+</header>
+<div id="banner"><b>🖥</b><span id="bannerText"></span><button id="bannerUse" class="primary">Use it</button><button id="bannerMatch">Match wall size</button><button id="bannerClose">✕</button></div>
+<main>
+<!-- ================= STAGE: the wall, its layers, presets and the live words ================= -->
+<div id="stage">
+  <div id="previewWrap"><iframe id="preview" title="LED wall preview"></iframe><span class="tag" id="previewTag">Preview</span></div>
+  <div class="card" style="margin-top:10px"><h3>Layers <span class="sp"></span><span class="muted">bottom → top</span></h3>
+    <div class="layers" id="layers"></div>
+  </div>
+  <div class="card"><h3>Layer presets <span class="sp"></span><button id="presetSave">+ Save current</button></h3>
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="card"><h3>Lyrics live <span class="sp"></span><span class="muted" id="liveSong"></span></h3>
+    <div class="row gazline"><span class="dot" data-gazdot></span><span class="muted grow" data-gaztext>Looking for GazPresenter…</span></div>
+    <div class="grid4">
+      <button class="big" id="lyPrev2">◀ Prev</button>
+      <button class="big" id="lyBlank2">Blank</button>
+      <button class="big" id="lyClear2" title="Clear GazPresenter's screen">Clear</button>
+      <button class="big primary" id="lyNext2">Next ▶</button>
+    </div>
+    <div class="nowtext" id="nowText"></div>
+    <div class="nexttext" id="nextText"></div>
+    <div class="muted" style="margin-top:6px">Keys: <span class="kbd">→</span>/<span class="kbd">Space</span> next, <span class="kbd">←</span> previous, <span class="kbd">B</span> blank. Number keys <span class="kbd">1</span>–<span class="kbd">8</span> pick a layer preset.</div>
+  </div>
+</div>
+
+<!-- ================= SIDE: settings ================= -->
+<div id="side">
+  <nav id="nav">
+    <button data-tab="live" class="active">Live</button>
+    <button data-tab="gaz">GazPresenter</button>
+    <button data-tab="lyrics">Lyrics</button>
+    <button data-tab="zones">Zones</button>
+    <button data-tab="layers">Layers</button>
+    <button data-tab="design">Design</button>
+    <button data-tab="templates">Templates</button>
+    <button data-tab="setup">Output</button>
+  </nav>
+  <div class="tabs">
+<!-- ================= LIVE ================= -->
+<section class="tab active" id="tab-live">
+  <div class="card"><h3>LED scenes <span class="sp"></span><button id="lookSave">+ Save current</button></h3>
+    <div class="looks" id="looks"></div>
+    <div class="muted" id="looksEmpty">Save the whole wall as an LED scene (layout, colours, zone content, layers) and switch back to it with one click.</div>
+  </div>
+  <div class="card"><h3>One-click layouts</h3><div class="grid2 layouts" id="layouts"></div></div>
+  <div class="card"><h3>Zones now</h3><div id="quickZones"></div></div>
+</section>
+
+<!-- ================= GAZPRESENTER ================= -->
+<section class="tab" id="tab-gaz">
+  <div class="card"><h3>Connection</h3>
+    <div class="row gazline"><span class="dot" data-gazdot></span><span class="grow" data-gaztext>Looking for GazPresenter…</span><button id="gazFind">Find again</button></div>
+    <div class="row hide" id="gazCodeRow"><label>LED code</label><input type="text" id="gazCode" inputmode="numeric" maxlength="7" placeholder="123 456" class="grow"><button class="primary" id="gazPair">Pair</button></div>
+    <details class="muted"><summary>Not found? Type its address</summary>
+      <div class="row"><input type="text" id="gazHost" class="grow" placeholder="192.168.1.20"><button id="gazConnect">Connect</button></div></details>
+    <div class="msg" id="gazMsg"></div>
+    <div class="muted">GAZ LED Studio finds GazPresenter on this PC or anywhere on the same network by itself. In GazPresenter, turn on Settings → Web outputs.</div>
+  </div>
+  <div class="card"><h3>Control <span class="sp"></span><span class="muted" id="gazLiveInfo"></span></h3>
+    <div class="grid4">
+      <button class="big" data-gact="previous_slide">◀ Prev</button>
+      <button class="big" data-gact="gaz_blank">Blank</button>
+      <button class="big" data-gact="clear_slide">Clear</button>
+      <button class="big primary" data-gact="next_slide">Next ▶</button>
+    </div>
+    <div class="slides" id="gazLines"></div>
+  </div>
+  <div class="card"><h3>Songs in GazPresenter <span class="sp"></span><button id="gazLib">↻ Load</button></h3>
+    <div class="row"><input type="text" id="gazSearch" class="grow" placeholder="Search songs and hymns"></div>
+    <div class="list" id="gazSongs"><div class="muted">Press Load to see GazPresenter's songs.</div></div>
+    <div id="gazSongBox" class="hide">
+      <div class="row"><b id="gazSongTitle" class="grow"></b><button id="gazSongLive" class="primary">Show from the start</button></div>
+      <div class="slides" id="gazSongSlides"></div>
+    </div>
+  </div>
+  <div class="card"><h3>Bible</h3>
+    <div class="row"><input type="text" id="gazVerse" class="grow" placeholder="John 3:16"><button class="primary" id="gazVerseGo">Show verse</button></div>
+    <div class="muted">Puts the verse on GazPresenter's screens and on the LED wall's lyric zones.</div>
+  </div>
+  <div class="card"><h3>Lyrics on the LED wall</h3>
+    <div class="row"><label>Lyrics from</label><select data-bind="lyrics.source" class="grow">
+      <option value="auto">GazPresenter when found, otherwise my songs</option>
+      <option value="gaz">GazPresenter only</option>
+      <option value="local">My songs only (Lyrics tab)</option></select></div>
+    <div class="muted">Song and Bible control needs GazPresenter's Normal plan or higher. From another PC, GazPresenter's "Let the OBS panel change songs" must be on.</div>
+  </div>
+</section>
+
+<!-- ================= LYRICS ================= -->
+<section class="tab" id="tab-lyrics">
+  <div class="card"><h3>My songs <span class="sp"></span><button id="songNew">+ New</button><label class="muted"><input type="file" id="songImport" accept=".txt,text/plain" multiple class="hide"><button id="songImportBtn">Import .txt</button></label></h3>
+    <div class="muted" style="margin-bottom:6px">Songs kept in this app, for when GazPresenter isn't used.</div>
+    <div class="row"><select id="songSel" class="grow"></select><button id="songDel" class="danger">Delete</button></div>
+    <div class="row"><label>Title</label><input type="text" id="songTitle" class="grow"></div>
+    <textarea id="songText" rows="8" placeholder="Paste lyrics here. Leave an empty line between slides."></textarea>
+    <div class="row"><label>Lines per slide</label><select data-bind="lyrics.linesPerSlide" data-type="num">
+      <option value="0">Split on empty lines</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></div>
+  </div>
+  <div class="card"><h3>Go live</h3>
+    <div class="grid3"><button class="big" id="lyPrev">◀ Prev</button><button class="big" id="lyBlank">Blank</button><button class="big primary" id="lyNext">Next ▶</button></div>
+    <div class="slides" id="slides"></div>
+  </div>
+  <div class="card"><h3>Lyrics style</h3>
+    <div class="row"><label>Font</label><select data-bind="lyrics.font" class="grow fontsel"></select></div>
+    <div class="row"><label>Size</label><input type="range" min="30" max="200" data-bind="lyrics.size" data-type="num"><span class="val"></span></div>
+    <div class="colorf" data-color="lyrics.color" data-label="Text colour"></div>
+    <div class="colorf" data-color="lyrics.highlight" data-label="First line colour" data-clear="1"></div>
+    <div class="row"><label>Align</label><select data-bind="lyrics.align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select></div>
+    <div class="row"><label>Both sides</label><select data-bind="lyrics.sideMode" class="grow"><option value="same">Same lines on left and right</option><option value="split">Split: left gets first half, right the rest</option></select></div>
+    <div class="row"><label><input type="checkbox" data-bind="lyrics.uppercase"> CAPITALS</label><label><input type="checkbox" data-bind="lyrics.shadow"> Shadow</label><label><input type="checkbox" data-bind="lyrics.fade"> Fade in</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="lyrics.box"> Text box</label><input type="range" min="0" max="100" data-bind="lyrics.boxOpacity" data-type="num"><span class="val"></span></div>
+    <div class="colorf" data-color="lyrics.boxColor" data-label="Box colour"></div>
+  </div>
+</section>
+
+<!-- ================= ZONES ================= -->
+<section class="tab" id="tab-zones">
+  <div class="card"><h3>Wall design <span class="sp"></span><span class="muted" id="partCount"></span></h3>
+    <div class="muted">Split your wall into as many zones as you like. Pick a starting point, then drag the green handles to resize, or click a zone to split, remove or rename it.</div>
+    <div class="row"><label>Start from</label><div class="walls grow" id="walls"></div></div>
+    <div class="row"><label>Equal zones</label><input type="number" id="partN" min="1" max="20" value="3" class="pnum"><button id="partMake">Make</button><button id="partEqual">Make widths equal</button><button id="partAdd">+ Add a zone</button></div>
+    <div class="designer" id="designer"></div>
+    <div id="partTools" class="hide">
+      <div class="row"><label>Zone name</label><input type="text" id="partName" class="grow"><span class="muted" id="partPx"></span></div>
+      <div class="row"><label>Position %</label>X <input type="number" class="pnum" data-pp="x" step="0.5"> Y <input type="number" class="pnum" data-pp="y" step="0.5"> W <input type="number" class="pnum" data-pp="w" step="0.5"> H <input type="number" class="pnum" data-pp="h" step="0.5"></div>
+      <div class="row"><button id="partSplitV">Split side by side ⇆</button><button id="partSplitH">Split top / bottom ⇅</button><button id="partDel" class="danger">Remove zone</button><button id="partEdit">Edit what it shows ↓</button></div>
+    </div>
+    <div class="msg" id="partMsg"></div>
+  </div>
+  <div id="zoneCards"></div>
+</section>
+
+<!-- ================= LAYERS ================= -->
+<section class="tab" id="tab-layers">
+  <div class="card"><h3>Background (span)</h3>
+    <div class="muted">One motion background across the whole wall. It shows in the gaps and through every zone set to "Span background". Pick it under Design → Wall background or Templates → Wall background.</div>
+    <div class="row"><button id="spanAll">Show it on every zone</button><button id="spanSides">All but the centre</button><button data-tab-go="design">Change background</button></div>
+  </div>
+  <div class="card"><h3>Camera</h3>
+    <div class="row"><label>Camera</label><select id="camSel" class="grow"></select><button id="camScan">Find cameras</button></div>
+    <div class="row"><label>Size</label><select id="camRes" class="grow"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160 (4K)</option></select></div>
+    <div class="row"><label>Show in</label><select data-bind="camera.span" data-type="bool" class="grow"><option value="false">Zones set to "Camera"</option><option value="true">Across the whole wall</option></select></div>
+    <div class="row"><label>Fit</label><select data-bind="camera.fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit whole picture</option><option value="stretch">Stretch</option></select><label><input type="checkbox" data-bind="camera.mirror"> Mirror</label></div>
+    <div class="row"><label>Put in</label><div class="walls grow" id="camZones"></div></div>
+    <div class="msg" id="camMsg"></div>
+    <div class="muted">Webcams, HDMI capture cards and virtual cameras (for example NDI Virtual Input or OBS Virtual Camera) all show here.</div>
+  </div>
+  <div class="card"><h3>Cover</h3>
+    <div class="muted">The frames, edges and captions sit here (Design tab). You can also lay a picture with see-through parts over the whole wall, like a church logo bug or a frame.</div>
+    <div class="row"><label>Overlay picture</label><input type="text" data-bind="cover.image" class="grow" placeholder="C:\Pictures\overlay.png"><button class="browse" data-target="cover.image">Browse</button></div>
+    <div class="row"><label>Fit</label><select data-bind="cover.fit"><option value="stretch">Stretch to the wall</option><option value="contain">Fit whole picture</option><option value="cover">Fill (crop edges)</option></select></div>
+  </div>
+  <div class="card"><h3>Announcements</h3>
+    <textarea data-bind="announce.text" rows="4" placeholder="One announcement per line"></textarea>
+    <div class="row"><label>Style</label><select data-bind="announce.style" class="grow"><option value="ticker">Ticker (scrolls)</option><option value="banner">Banner (one line at a time)</option></select></div>
+    <div class="row"><label>Position</label><select data-bind="announce.position" class="grow"><option value="bottom">Bottom</option><option value="top">Top</option></select></div>
+    <div class="row"><label>Height %</label><input type="range" min="4" max="30" data-bind="announce.height" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Text size</label><input type="range" min="40" max="160" data-bind="announce.size" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Ticker speed</label><input type="range" min="20" max="300" data-bind="announce.speed" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Banner seconds</label><input type="range" min="2" max="30" data-bind="announce.every" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Font</label><select data-bind="announce.font" class="grow fontsel"></select></div>
+    <div class="colorf" data-color="announce.color" data-label="Text colour"></div>
+    <div class="colorf" data-color="announce.bg" data-label="Strip colour"></div>
+    <div class="row"><label>Strip opacity</label><input type="range" min="0" max="100" data-bind="announce.bgOpacity" data-type="num"><span class="val"></span></div>
+    <div class="row"><label><input type="checkbox" data-bind="announce.accent"> Edge-colour line</label></div>
+  </div>
+</section>
+<!-- ================= DESIGN ================= -->
+<section class="tab" id="tab-design">
+  <div class="card"><h3>Theme</h3>
+    <div class="row"><label>Preset</label><select id="themeSel" class="grow"></select></div>
+    <div class="row"><label>Look</label><select data-bind="theme.mode" class="grow"><option value="dark">Dark background</option><option value="light">Light background</option></select></div>
+    <div class="row"><label>Font</label><select data-bind="theme.font" class="grow fontsel"></select></div>
+  </div>
+  <div class="card"><h3>Edge colours</h3>
+    <div class="colorf" data-color="theme.edge1" data-label="Edge colour 1"></div>
+    <div class="colorf" data-color="theme.edge2" data-label="Edge colour 2"></div>
+    <div class="colorf" data-color="theme.accent" data-label="Glow / accent"></div>
+  </div>
+  <div class="card"><h3>Background colours</h3>
+    <div class="colorf" data-color="theme.base" data-label="Background"></div>
+    <div class="colorf" data-color="theme.base2" data-label="Background 2"></div>
+    <div class="colorf" data-color="theme.panel" data-label="Panel fill"></div>
+    <div class="colorf" data-color="theme.text" data-label="Text"></div>
+  </div>
+  <div class="card"><h3>Borders and layout</h3>
+    <div class="row"><label>Border thickness</label><input type="range" min="0" max="40" data-bind="layout.border" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Corner radius</label><input type="range" min="0" max="120" data-bind="layout.radius" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Glow</label><input type="range" min="0" max="200" data-bind="theme.glow" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Side width %</label><input type="range" min="10" max="40" data-bind="layout.side" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Gap</label><input type="range" min="0" max="120" data-bind="layout.gap" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Outer margin</label><input type="range" min="0" max="120" data-bind="layout.padding" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Content inset</label><input type="range" min="0" max="80" data-bind="layout.inset" data-type="num"><span class="val"></span></div>
+  </div>
+  <div class="card"><h3>Animation</h3>
+    <div class="row"><label>Speed</label><input type="range" min="0" max="300" data-bind="theme.speed" data-type="num"><span class="val"></span></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.sweep"> Light running round frames</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.shine"> Shine across panels</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.corners"> Geometric accents</label></div>
+  </div>
+  <div class="card"><h3>Wall background</h3>
+    <div class="row"><label>Template</label><select id="bgSel" class="grow"></select></div>
+    <div class="row bgfile" data-for="_video"><label>Video file</label><input type="text" data-bind="theme.bgVideo" class="grow" placeholder="C:\Videos\loop.mp4"></div>
+    <div class="row bgfile" data-for="_image"><label>Image file</label><input type="text" data-bind="theme.bgImage" class="grow" placeholder="C:\Images\bg.jpg"><button class="browse" data-target="theme.bgImage">Browse</button></div>
+    <div class="row"><label>Brightness</label><input type="range" min="0" max="100" data-bind="theme.bgIntensity" data-type="num"><span class="val"></span></div>
+    <div class="editor" id="bgEditor"></div>
+  </div>
+</section>
+
+<!-- ================= TEMPLATES ================= -->
+<section class="tab" id="tab-templates">
+  <div class="card"><h3>Video templates <span class="sp"></span><select id="tplCat"></select></h3>
+    <div class="muted" style="margin-bottom:6px">50 animated templates. They are drawn live, so they fit any wall size and take your colours. Pick one, then send it to the wall or a zone. Hover a tile to play it.</div>
+    <div class="row"><button id="tplToBg" class="primary">Wall background</button><span class="walls" id="tplZones"></span></div>
+    <div class="gallery" id="gallery"></div>
+  </div>
+  <div class="card editor"><h3>Edit template <span class="sp"></span><span class="muted" id="tplEditName"></span></h3>
+    <div id="tplEditor"></div>
+    <div class="row"><input type="text" id="tplSaveName" class="grow" placeholder="Name for your version"><button id="tplSave">Save as my template</button></div>
+    <div class="row"><button id="tplDelete" class="danger hide">Delete my template</button></div>
+  </div>
+</section>
+
+<!-- ================= OUTPUT ================= -->
+<section class="tab" id="tab-setup">
+  <div class="card"><h3>1. LED wall size</h3>
+    <div class="row"><label>Wall pixels</label><input type="number" data-bind="canvas.w" data-type="num"> × <input type="number" data-bind="canvas.h" data-type="num"></div>
+    <div class="row"><label>Quick sizes</label><select id="sizePreset" class="grow">
+      <option value="">Choose…</option><option>1920x1080</option><option>3840x1080</option><option>3840x2160</option><option>2560x1080</option>
+      <option>5760x1080</option><option>1536x640</option><option>2304x768</option><option>3072x768</option><option>1920x640</option></select></div>
+    <div class="muted" id="canvasInfo"></div>
+    <div class="row"><button id="matchScreen">Match the LED screen's size</button></div>
+  </div>
+  <div class="card"><h3>2. LED screen</h3>
+    <div class="muted">The screen your LED processor is plugged into (HDMI or DisplayPort). It's found by itself when you plug it in. Press Identify to show each screen's number on it.</div>
+    <div class="disp" id="dispList" style="margin-top:6px"></div>
+    <div class="row"><button id="dispIdentify">Identify screens</button><button id="dispRefresh">↻</button></div>
+    <div class="row"><label>Placing</label><select data-bind="output.scale" class="grow">
+      <option value="fit">Fit the whole wall on the screen</option>
+      <option value="pixel">Pixel for pixel at X/Y (LED processors)</option>
+      <option value="stretch">Stretch to fill the screen</option></select></div>
+    <div class="row"><label>Performance</label><select data-bind="output.perf" class="grow" id="perfSel">
+      <option value="auto">Automatic (lighter on laptops and PCs without a graphics card)</option>
+      <option value="smooth">Smooth: for laptops and older PCs</option>
+      <option value="lite">Lightest: computers without a graphics card</option>
+      <option value="quality">Best picture: for strong PCs</option></select></div>
+    <div class="row"><label><input type="checkbox" id="gpuOn"> Use the graphics card</label><span class="muted" id="gpuNote">Untick only if the app freezes or the screen flickers. Takes effect when the app opens again.</span></div>
+    <div class="row" id="offsetRow"><label>Position X/Y</label>X <input type="number" data-bind="offset.x" data-type="num"> Y <input type="number" data-bind="offset.y" data-type="num"></div>
+  </div>
+  <div class="card"><h3>3. Go live</h3>
+    <div class="row"><button id="openOutput" class="primary">Send to LED screen</button><button id="openWindow">Open in a window</button><button id="closeOutput" class="danger">Stop output</button></div>
+    <div class="msg" id="outMsg"></div>
+    <div class="muted">The output keeps running while you change anything here. Press Esc on the output, or Stop output, to close it.</div>
+  </div>
+  <div class="card"><h3>Backup</h3>
+    <div class="muted">Settings exported from GAZ LED Display for OBS import here too.</div>
+    <div class="row"><button id="exportBtn">Export settings</button><label><input type="file" id="importFile" accept=".json,application/json" class="hide"><button id="importBtn">Import file</button></label><button id="resetBtn" class="danger">Reset all</button></div>
+    <textarea id="exportBox" rows="4" class="hide" spellcheck="false"></textarea>
+    <div class="row hide" id="importPasteRow"><button id="importPaste">Load pasted settings</button></div>
+    <div class="msg" id="connMsg"></div>
+  </div>
+  <div class="card"><h3>About</h3><div class="muted" id="about">GAZ LED Studio</div></div>
+</section>
+  </div>
+</div>
+</main>
+<div id="licBox" class="hide">
+  <div class="panel">
+    <h2 id="licTitle">Start your free trial</h2>
+    <div class="muted" id="licIntro">GAZ LED Studio is free for 7 days with every feature. Type your name and email to start.</div>
+    <div class="state hide" id="licState"></div>
+    <div id="licRegister">
+      <div class="row"><label>Name</label><input type="text" id="licName" class="grow" autocomplete="name"></div>
+      <div class="row"><label>Email</label><input type="text" id="licEmail" class="grow" autocomplete="email" placeholder="The email you buy your plan with"></div>
+      <div class="row"><label>Church</label><input type="text" id="licChurch" class="grow" placeholder="Church, ministry or company (optional)"></div>
+      <div class="row"><span class="grow"></span><button class="primary" id="licStart">Start free trial</button></div>
+    </div>
+    <div id="licUnlock" class="hide">
+      <div class="tiers">
+        <div><b>Basic · $15/year</b>Three zones, 50 templates, span background, typed lyrics, LED output</div>
+        <div><b>Standard · $30/year</b>Plus layers, presets, camera, announcements and GazPresenter's words</div>
+        <div><b>Pro · $45/year</b>Plus GazPresenter songs, hymns and Bible, and what comes next</div>
+      </div>
+      <div class="row"><button class="primary" id="licBuy">Buy a plan on gazgoc.com.ng</button><span class="muted">Your code is shown and emailed after paying.</span></div>
+      <div class="muted" style="margin-top:10px">Have a code? Paste it here (it works with <b id="licForEmail"></b> only).</div>
+      <textarea id="licCode" rows="3" placeholder="B20271203-..."></textarea>
+      <div class="row"><button class="primary" id="licUnlockBtn">Unlock</button><button id="licCheck">Check with the website</button><button id="licChange">Use another email</button><span class="grow"></span><button id="licClose">Close</button></div>
+    </div>
+    <div class="msg" id="licMsg"></div>
+  </div>
+</div>
+<script src="shared.js"></script>
+<script src="backgrounds.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LZ = window.LedZones, BG = window.LedBackgrounds;
+  // the app's bridge (preload.js). Opened in a plain browser for testing, a stand-in keeps the page working.
+  const app = window.gazApp || window.gazAppMock;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // the wall's zones, as the user designed them: [[id, name], …]
+  const ZONES_ = () => (cfg.partitions || []).map((p) => [p.id, p.name]);
+  const FONTS = ['Segoe UI', 'Arial', 'Arial Black', 'Impact', 'Bahnschrift', 'Calibri', 'Cambria', 'Georgia', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Montserrat', 'Poppins', 'Times New Roman'];
+
+  let cfg = LZ.defaultConfig();
+  let looks = [], myPresets = [], displays = [], outState = { open: false }, gazStatus = { state: 'search' }, gazLive = null, lastPreset = '';
+  // the plan: { status, tier: none|basic|standard|pro, plan, ends, trialEnds, daysLeft, email }
+  let licence = { status: 'trial', tier: 'pro', registered: true };
+  const RANK = { none: 0, basic: 1, standard: 2, pro: 3 };
+  const NEEDS = { output: 'basic', layers: 'standard', gazLive: 'standard', gazControl: 'pro' };
+  const can = (f) => RANK[licence.tier || 'none'] >= RANK[NEEDS[f]];
+
+  // ---------- path helpers ----------
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), cfg);
+  function set(path, v) { const ks = path.split('.'); let o = cfg; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] || {}; o[ks[ks.length - 1]] = v; }
+  function show(el, text, err) { el = typeof el === 'string' ? $(el) : el; if (!el) return; el.textContent = text; el.classList.toggle('err', !!err); el.classList.add('show'); }
+
+  // ---------- pushing changes: to the preview now, to the app (saved + LED output) right after ----------
+  let pushT = 0;
+  function changed(opts) {
+    opts = opts || {};
+    clearTimeout(pushT); pushT = setTimeout(push, opts.now ? 0 : 60);
+    if (!opts.noRender) renderAll();
+  }
+  function toPreview(msg) { try { const pf = $('#preview'); if (pf.contentWindow) pf.contentWindow.postMessage(Object.assign({ app: LZ.APP }, msg), '*'); } catch (e) {} }
+  function push() {
+    const plain = JSON.parse(JSON.stringify(cfg));
+    toPreview({ type: 'config', config: plain });
+    app.setConfig(plain).catch((e) => console.warn(e));
+  }
+
+  // ---------- tabs ----------
+  function goTab(name) {
+    $$('#nav button').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+    $$('section.tab').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + name));
+    if (name === 'templates') drawGallery();
+    if (name === 'setup') refreshDisplays();
+  }
+  $$('#nav button').forEach((b) => b.onclick = () => goTab(b.dataset.tab));
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-tab-go]'); if (b) goTab(b.dataset.tabGo); });
+
+  // ---------- colour fields with palette ----------
+  function buildColorField(el) {
+    const path = el.dataset.color;
+    el.innerHTML = '<div class="top"><label>' + esc(el.dataset.label) + '</label><input type="color"><input type="text" spellcheck="false">' +
+      (el.dataset.clear ? '<button class="clr" title="None">✕</button>' : '') + '</div><div class="swatches">' +
+      LZ.PALETTE.map((c) => '<span style="background:' + c + '" data-c="' + c + '" title="' + c + '"></span>').join('') + '</div>';
+    const pick = $('input[type=color]', el), txt = $('input[type=text]', el);
+    const apply = (v) => { set(path, v); changed(); };
+    pick.oninput = () => apply(pick.value);
+    txt.onchange = () => { const v = txt.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v) || v === '') apply(v); };
+    $$('.swatches span', el).forEach((s) => s.onclick = () => apply(s.dataset.c));
+    const clr = $('.clr', el); if (clr) clr.onclick = () => apply('');
+    el._sync = () => { const v = get(path) || ''; txt.value = v; pick.value = /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000'; };
+  }
+
+  // ---------- generic bindings ----------
+  function bindAll(root) {
+    $$('[data-bind]', root).forEach((el) => {
+      if (el._bound) return; el._bound = true;
+      const path = el.dataset.bind, num = el.dataset.type === 'num' || el.type === 'range' || el.type === 'number', bool = el.dataset.type === 'bool';
+      const ev = el.type === 'range' || el.type === 'checkbox' || el.tagName === 'SELECT' ? 'input' : 'change';
+      el.addEventListener(ev, () => {
+        let v = el.type === 'checkbox' ? el.checked : el.value;
+        if (num) v = +v;
+        if (bool) v = v === 'true';
+        set(path, v); changed();
+      });
+      if (el.type === 'text' && el.tagName === 'INPUT') el.addEventListener('input', () => { set(path, el.value); changed({ noRender: true }); });
+      if (el.tagName === 'TEXTAREA') el.addEventListener('input', () => { set(path, el.value); changed({ noRender: true }); });
+    });
+    $$('.colorf', root).forEach((el) => { if (!el._sync) buildColorField(el); });
+    $$('.fontsel', root).forEach((el) => { if (!el.options.length) el.innerHTML = FONTS.map((f) => '<option>' + f + '</option>').join(''); });
+    $$('button.browse', root).forEach((b) => { if (b._bound) return; b._bound = true; b.onclick = () => browseFile(b.dataset.target, b.dataset.kind || 'image'); });
+  }
+  function syncAll(root) {
+    $$('[data-bind]', root).forEach((el) => {
+      if (document.activeElement === el && el.type !== 'range' && el.type !== 'checkbox') return;
+      const v = get(el.dataset.bind);
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : String(v);
+      const val = el.nextElementSibling; if (el.type === 'range' && val && val.classList.contains('val')) val.textContent = v;
+    });
+    $$('.colorf', root).forEach((el) => el._sync && el._sync());
+  }
+
+  // the app's own file picker gives a real path, so big videos and pictures work too
+  async function browseFile(path, kind) {
+    try { const p = await app.pickFile(kind); if (p) { set(path, p); changed({ now: true }); } }
+    catch (e) { alertBox(e.message); }
+  }
+  function alertBox(t) { const m = $('.tab.active .msg') || $('#connMsg'); show(m, t, true); }
+
+  // ---------- template parameter editor ----------
+  function templateEditor(container, getId, getParams, setParams) {
+    container.innerHTML = '';
+    const id = getId(); const tpl = BG.findTemplate(id, cfg.customTemplates);
+    const cv = document.createElement('canvas'); cv.width = 480; cv.height = 270; container.appendChild(cv);
+    const r = new BG.Renderer(cv); r.start(); container._r && container._r.stop(); container._r = r;
+    const wrap = document.createElement('div'); container.appendChild(wrap);
+    const P = Object.assign({}, BG.DEFAULT_COLORS, tpl.p, getParams());
+    let html = '';
+    for (const [k, d] of Object.entries(BG.PARAMS)) {
+      const v = P[k] != null ? P[k] : d.def;
+      html += '<div class="row"><label>' + d.label + '</label><input type="range" data-p="' + k + '" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + v + '"><span class="val">' + v + '</span></div>';
+    }
+    for (const [k, label] of Object.entries(BG.COLOR_PARAMS)) {
+      const v = P[k], follow = String(v).startsWith('theme:');
+      const shown = follow ? (cfg.theme[String(v).slice(6)] || '#000000') : v;
+      html += '<div class="row"><label>' + label + '</label><input type="color" data-c="' + k + '" value="' + shown + '"><label class="muted"><input type="checkbox" data-f="' + k + '"' + (follow ? ' checked' : '') + '> follow theme</label></div>' +
+        '<div class="swatches" data-sw="' + k + '">' + LZ.PALETTE.map((c) => '<span style="background:' + c + '" data-c="' + c + '"></span>').join('') + '</div>';
+    }
+    html += '<div class="row"><button data-reset>Reset to template defaults</button></div>';
+    wrap.innerHTML = html;
+    const refresh = () => r.set(id, cfg.theme, getParams(), cfg.customTemplates);
+    const upd = (k, v) => { const p = Object.assign({}, getParams()); p[k] = v; setParams(p); refresh(); changed({ noRender: true }); };
+    $$('input[data-p]', wrap).forEach((el) => el.oninput = () => { el.nextElementSibling.textContent = el.value; upd(el.dataset.p, +el.value); });
+    $$('input[data-c]', wrap).forEach((el) => el.oninput = () => { $('input[data-f="' + el.dataset.c + '"]', wrap).checked = false; upd(el.dataset.c, el.value); });
+    $$('input[data-f]', wrap).forEach((el) => el.onchange = () => { const k = el.dataset.f; upd(k, el.checked ? BG.DEFAULT_COLORS[k] : $('input[data-c="' + k + '"]', wrap).value); });
+    $$('.swatches[data-sw] span', wrap).forEach((s) => s.onclick = () => { const k = s.parentElement.dataset.sw; $('input[data-c="' + k + '"]', wrap).value = s.dataset.c; $('input[data-f="' + k + '"]', wrap).checked = false; upd(k, s.dataset.c); });
+    $('[data-reset]', wrap).onclick = () => { setParams({}); changed({ noRender: true }); templateEditor(container, getId, getParams, setParams); };
+    refresh();
+  }
+  function templateOptions(sel, includeFiles) {
+    const cats = {};
+    const custom = Object.entries(cfg.customTemplates || {});
+    let h = '';
+    if (includeFiles) h += '<optgroup label="Files"><option value="_video">My own video file</option><option value="_image">My own image</option></optgroup>';
+    if (custom.length) h += '<optgroup label="My templates">' + custom.map(([id, t]) => '<option value="' + esc(id) + '">' + esc(t.name) + '</option>').join('') + '</optgroup>';
+    BG.TEMPLATES.forEach((t) => (cats[t.cat] = cats[t.cat] || []).push(t));
+    for (const [c, list] of Object.entries(cats)) h += '<optgroup label="' + c + '">' + list.map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</optgroup>';
+    sel.innerHTML = h; sel.value = sel._v || '';
+  }
+
+  // ---------- LIVE tab ----------
+  function renderLayouts() {
+    $('#layouts').innerHTML = Object.entries(LZ.LAYOUTS).map(([id, l]) => '<button data-layout="' + id + '">' + esc(l.label) + '</button>').join('');
+    $$('#layouts button').forEach((b) => b.onclick = () => { LZ.applyLayout(cfg, b.dataset.layout); changed({ now: true }); });
+  }
+  function renderQuickZones() {
+    $('#quickZones').innerHTML = ZONES_().map(([k, n]) => {
+      const z = cfg.zones[k];
+      return '<div class="row"><label>' + n + '</label><select data-qz="' + k + '" class="grow">' +
+        Object.entries(LZ.MODES).map(([m, l]) => '<option value="' + m + '"' + (z.mode === m ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div>' +
+        '';
+    }).join('');
+    $$('[data-qz]').forEach((s) => s.onchange = () => { setMode(s.dataset.qz, s.value); });
+  }
+  function setMode(k, m) { LZ.setZoneMode(cfg, k, m); changed({ now: true }); }
+  function renderLooks() {
+    $('#looksEmpty').classList.toggle('hide', looks.length > 0);
+    $('#looks').innerHTML = looks.map((l, i) => '<div class="look"><button data-look="' + i + '">' + esc(l.name) + '</button><button data-lookdel="' + i + '" title="Delete">✕</button></div>').join('');
+    $$('[data-look]').forEach((b) => b.onclick = () => {
+      const l = looks[+b.dataset.look]; const keep = { canvas: cfg.canvas, offset: cfg.offset, output: cfg.output, lyrics: cfg.lyrics, camera: Object.assign({}, l.data.camera || {}, { device: cfg.camera.device, label: cfg.camera.label }) };
+      cfg = LZ.normalizeConfig(Object.assign(JSON.parse(JSON.stringify(l.data)), keep)); changed({ now: true });
+    });
+    $$('[data-lookdel]').forEach((b) => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; return; } looks.splice(+b.dataset.lookdel, 1); saveLooks(); renderLooks(); });
+  }
+  $('#lookSave').onclick = () => {
+    const box = document.createElement('div'); box.className = 'row';
+    box.innerHTML = '<input type="text" class="grow" placeholder="Name, e.g. Worship: video + lyrics"><button class="primary">Save</button>';
+    $('#looks').before(box); const inp = $('input', box); inp.focus();
+    const go = () => { const n = inp.value.trim(); if (!n) return box.remove();
+      const data = JSON.parse(JSON.stringify(cfg)); ['canvas', 'offset', 'output', 'lyrics'].forEach((k) => delete data[k]);
+      const i = looks.findIndex((l) => l.name === n); if (i >= 0) looks[i].data = data; else looks.push({ name: n, data });
+      saveLooks(); box.remove(); renderLooks(); };
+    $('button', box).onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  };
+  function saveLooks() { app.setLooks(looks).catch(() => {}); }
+
+  // ---------- LYRICS ----------
+  const L = () => cfg.lyrics;
+  const curSong = () => L().songs[L().song];
+  const slidesOf = () => (curSong() ? LZ.songSlides(curSong().text, L().linesPerSlide) : []);
+  function goSlide(i) { const n = slidesOf().length; if (!n) return; L().slide = Math.max(0, Math.min(n - 1, i)); L().blank = false; changed({ now: true }); }
+  const next = () => { if (LZ.fromGaz(L())) return Gaz.action(L().gaz.blank ? 'gaz_blank' : 'next_slide', L().gaz.blank ? { value: false } : {}); if (L().blank) { L().blank = false; changed({ now: true }); } else goSlide(L().slide + 1); };
+  const prev = () => { if (LZ.fromGaz(L())) return Gaz.action('previous_slide'); goSlide(L().slide - 1); };
+  const blank = () => { if (LZ.fromGaz(L())) return Gaz.action('gaz_blank'); L().blank = !L().blank; changed({ now: true }); };
+  const clear = () => { if (LZ.fromGaz(L())) return Gaz.action('clear_slide'); L().blank = true; changed({ now: true }); };
+  ['', '2'].forEach((s) => { $('#lyNext' + s).onclick = next; $('#lyPrev' + s).onclick = prev; $('#lyBlank' + s).onclick = blank; });
+  $('#lyClear2').onclick = clear;
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
+    else if (e.key === 'b' || e.key === 'B' || e.key === '.') blank();
+    else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) { const p = allPresets()[+e.key - 1]; if (p && can('layers')) usePreset(p.id); }
+  });
+  function renderLyrics() {
+    const sel = $('#songSel');
+    sel.innerHTML = L().songs.map((s, i) => '<option value="' + i + '">' + esc(s.title || 'Untitled') + '</option>').join('');
+    sel.value = L().song;
+    const s = curSong();
+    if (document.activeElement !== $('#songTitle')) $('#songTitle').value = s ? s.title : '';
+    if (document.activeElement !== $('#songText')) $('#songText').value = s ? s.text : '';
+    const sl = slidesOf();
+    $('#slides').innerHTML = sl.map((lines, i) => '<button class="slide' + (i === L().slide && !L().blank ? ' live' : '') + '" data-slide="' + i + '"><i>' + (i + 1) + '</i>' + esc(lines.join('\n')) + '</button>').join('') || '<div class="muted">No lyrics yet.</div>';
+    $$('[data-slide]').forEach((b) => b.onclick = () => goSlide(+b.dataset.slide));
+    const live = $('.slide.live'); if (live && $('#tab-lyrics').classList.contains('active')) live.scrollIntoView({ block: 'nearest' });
+    const g = L().gaz, gz = LZ.fromGaz(L());
+    $('#liveSong').textContent = gz ? ((g.title || 'GazPresenter') + ' · ' + (g.blank ? 'blank' : g.index >= 0 ? (g.index + 1) + '/' + g.count : 'nothing live'))
+      : s ? (s.title + ' · ' + (L().blank ? 'blank' : (L().slide + 1) + '/' + sl.length)) : '';
+    ['', '2'].forEach((x) => $('#lyBlank' + x).classList.toggle('on', gz ? !!g.blank : !!L().blank));
+    $('#lyClear2').classList.toggle('hide', !gz);
+    const nowLines = LZ.lyricsFor(cfg, '__all');
+    $('#nowText').textContent = nowLines.join('\n') || (gz && g.blank ? '(blank)' : '—');
+    const nx = gz ? (g.next || '') : ((slidesOf()[L().slide + 1] || []).join('\n'));
+    $('#nextText').textContent = nx ? 'Next: ' + nx.replace(/\n/g, ' / ') : '';
+    Gaz.render();
+  }
+  $('#songSel').onchange = (e) => { L().song = +e.target.value; L().slide = 0; changed({ now: true }); };
+  $('#songTitle').oninput = (e) => { if (curSong()) { curSong().title = e.target.value; changed({ noRender: true }); $('#songSel').options[L().song].text = e.target.value || 'Untitled'; } };
+  $('#songText').oninput = (e) => { if (curSong()) { curSong().text = e.target.value; changed({ noRender: true }); clearTimeout(window._lt); window._lt = setTimeout(renderLyrics, 300); } };
+  $('#songNew').onclick = () => { L().songs.push({ title: 'New song', text: '' }); L().song = L().songs.length - 1; L().slide = 0; changed({ now: true }); $('#songText').focus(); };
+  $('#songDel').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 3000); return; }
+    L().songs.splice(L().song, 1); if (!L().songs.length) L().songs.push({ title: 'New song', text: '' }); L().song = 0; L().slide = 0; delete b.dataset.sure; b.textContent = 'Delete'; changed({ now: true }); };
+  $('#songImportBtn').onclick = () => $('#songImport').click();
+  $('#songImport').onchange = (e) => {
+    const files = Array.from(e.target.files); let left = files.length;
+    files.forEach((f) => { const r = new FileReader(); r.onload = () => { L().songs.push({ title: f.name.replace(/\.[^.]+$/, ''), text: String(r.result) }); if (--left === 0) { L().song = L().songs.length - 1; L().slide = 0; changed({ now: true }); } }; r.readAsText(f); });
+    e.target.value = '';
+  };
+
+  // ---------- GazPresenter: the app finds it, follows its words and controls it ----------
+  const Gaz = (() => {
+    function msg(t, err) { show('#gazMsg', t, err); }
+    async function action(name, data) {
+      try { await app.gaz.action(name, data || {}); }
+      catch (e) { msg(e.message, true); if (!$('#tab-gaz').classList.contains('active')) show('#outMsg', e.message, true); }
+    }
+    function render() {
+      const s = gazStatus || {}, name = s.name || s.host || 'GazPresenter';
+      const live = s.state === 'live' && !!gazLive, used = LZ.fromGaz(L());
+      const text = live ? 'GazPresenter: ' + name + (s.local ? ' (this PC)' : '') + (used ? '' : ' (found, using my songs)') + (s.needCode ? ' · needs code for control' : '')
+        : s.state === 'connecting' ? 'Connecting to ' + name + '…'
+        : s.state === 'lost' ? 'Lost ' + name + '. Reconnecting (last words stay up)…'
+        : s.state === 'none' ? (L().source === 'local' ? 'Using my songs' : 'No GazPresenter found. Trying again shortly.')
+        : 'Looking for GazPresenter…' + (s.note ? ' ' + s.note : '');
+      $$('[data-gaztext]').forEach((e) => e.textContent = text);
+      $$('[data-gazdot]').forEach((e) => { e.classList.toggle('on', live); e.classList.toggle('wait', !live && s.state !== 'none'); });
+      $('#gazCodeRow').classList.toggle('hide', !(s.needCode && s.host));
+      const g = gazLive;
+      $('#gazLiveInfo').textContent = g ? (g.title || 'Live') + ' · ' + (g.blank ? 'blank' : g.index >= 0 ? (g.index + 1) + '/' + g.count : 'nothing live') : '';
+      $$('[data-gact="gaz_blank"]').forEach((b) => b.classList.toggle('on', !!(g && g.blank)));
+      // the live song's lines: GazPresenter only sends the one before, now and next
+      const box = $('#gazLines');
+      if (!g || g.index < 0) box.innerHTML = '<div class="muted">' + (live ? 'Nothing live in GazPresenter.' : '') + '</div>';
+      else {
+        const rows = [];
+        if (g.previous) rows.push([g.index - 1, g.previous]);
+        rows.push([g.index, g.text + (g.reference ? '\n' + g.reference : '')]);
+        if (g.next) rows.push([g.index + 1, g.next]);
+        box.innerHTML = rows.map(([i, t]) => '<button class="slide' + (i === g.index && !g.blank ? ' live' : '') + '" data-gline="' + i + '"><i>' + (i + 1) + '</i>' + esc(t) + '</button>').join('') +
+          '<div class="row"><label>Go to line</label><input type="number" id="gazGoto" min="1" max="' + g.count + '" value="' + (g.index + 1) + '"><button id="gazGotoBtn">Go</button></div>';
+        $$('[data-gline]').forEach((b) => b.onclick = () => action('index_select_slide', { index: +b.dataset.gline }));
+        $('#gazGotoBtn').onclick = () => action('index_select_slide', { index: Math.max(0, +$('#gazGoto').value - 1) });
+      }
+    }
+    $('#gazFind').onclick = () => { msg('Looking…'); app.gaz.find().then(() => msg(gazStatus.state === 'live' ? 'Connected.' : 'Still looking. Is Web outputs on in GazPresenter?', gazStatus.state !== 'live')).catch((e) => msg(e.message, true)); };
+    const pair = () => app.gaz.pair($('#gazCode').value).then(() => { $('#gazCode').value = ''; msg('Paired with ' + (gazStatus.name || 'GazPresenter') + '.'); }).catch((e) => msg(e.message, true));
+    $('#gazPair').onclick = pair;
+    $('#gazCode').onkeydown = (e) => { if (e.key === 'Enter') pair(); };
+    $('#gazConnect').onclick = () => { const h = $('#gazHost').value.trim(); if (!h) return; msg('Trying ' + h + '…'); app.gaz.connect(h).then((g) => msg('Found ' + g.name + '.')).catch((e) => msg(e.message, true)); };
+    $$('[data-gact]').forEach((b) => b.onclick = () => action(b.dataset.gact));
+
+    // songs and hymns in GazPresenter
+    let lib = null, song = null;
+    async function loadLib() {
+      $('#gazSongs').innerHTML = '<div class="muted">Loading…</div>';
+      try { lib = await app.gaz.dock('library'); drawLib(); }
+      catch (e) { $('#gazSongs').innerHTML = ''; msg(e.message, true); }
+    }
+    function drawLib() {
+      if (!lib) return;
+      const f = $('#gazSearch').value.trim().toLowerCase();
+      const all = (lib.songs || []).map((s) => Object.assign({ kind: '' }, s)).concat((lib.hymns || []).map((h) => Object.assign({ kind: 'hymn' }, h)));
+      const list = all.filter((s) => !f || (s.title + ' ' + (s.author || '')).toLowerCase().includes(f)).slice(0, 300);
+      $('#gazSongs').innerHTML = list.map((s) => '<button data-gsong="' + esc(s.id) + '">' + esc(s.title) + (s.author ? '<small>' + esc(s.author) + '</small>' : '') + (s.kind ? '<small>hymn</small>' : '') + '</button>').join('') || '<div class="muted">No songs match.</div>';
+      $$('[data-gsong]').forEach((b) => b.onclick = () => openSong(b.dataset.gsong));
+    }
+    async function openSong(id) {
+      try {
+        song = await app.gaz.dock('song', [id]);
+        $('#gazSongBox').classList.remove('hide');
+        $('#gazSongTitle').textContent = song.title;
+        $('#gazSongSlides').innerHTML = (song.slides || []).map((sl, i) => '<button class="slide" data-gss="' + i + '"><i>' + (i + 1) + '</i>' + esc(typeof sl === 'string' ? sl : (sl.text || sl.label || '')) + '</button>').join('');
+        $$('[data-gss]').forEach((b) => b.onclick = () => showSong(+b.dataset.gss));
+      } catch (e) { msg(e.message, true); }
+    }
+    async function showSong(i) { if (!song) return; try { await app.gaz.dock('show', [song.id, i || 0]); msg('"' + song.title + '" is live in GazPresenter.'); } catch (e) { msg(e.message, true); } }
+    $('#gazLib').onclick = loadLib;
+    $('#gazSearch').oninput = drawLib;
+    $('#gazSongLive').onclick = () => showSong(0);
+    const verse = async () => { const r = $('#gazVerse').value.trim(); if (!r) return; try { await app.gaz.dock('bible', [r]); msg(r + ' is live.'); } catch (e) { msg(e.message, true); } };
+    $('#gazVerseGo').onclick = verse;
+    $('#gazVerse').onkeydown = (e) => { if (e.key === 'Enter') verse(); };
+
+    return { action, render };
+  })();
+  app.onGazStatus((s) => { gazStatus = s || {}; Gaz.render(); });
+  app.onGaz((g) => { gazLive = g; applyGaz(); });
+  // GazPresenter's words go into the lyric zones (kept apart from the saved settings)
+  function applyGaz() {
+    cfg.lyrics.gaz = gazLive ? Object.assign({}, gazLive) : Object.assign({}, cfg.lyrics.gaz, { on: false });
+    toPreview({ type: 'gaz', gaz: gazLive });
+    renderLyrics();
+  }
+
+  // ---------- ZONES tab ----------
+  const FIELD = (modes, html) => '<div data-modes="' + modes + '">' + html + '</div>';
+  function buildZoneCards() {
+    $('#zoneCards').innerHTML = ZONES_().map(([k, n]) => {
+      const p = 'zones.' + k + '.';
+      const many = cfg.partitions.length > 3;
+      return '<details class="card" data-zone="' + k + '"' + (!many || k === selPart ? ' open' : '') + '><summary><div class="zonehead"><b>' + esc(n) + '</b><small data-zmode="' + k + '"></small><span class="grow"></span>' +
+        (cfg.partitions.length > 1 ? '<button data-copy="' + k + '" title="Give every other zone the same content and look">Copy to all</button>' : '') + '</div></summary>' +
+        '<div class="modes">' + Object.entries(LZ.MODES).map(([m, l]) => '<button data-mode="' + m + '">' + esc(l.split(' (')[0]) + '</button>').join('') + '</div>' +
+        FIELD('logo,title,image', '<div class="row"><label>' + 'Image / logo</label><input type="text" data-bind="' + p + 'image" class="grow" placeholder="C:\\Logos\\logo.png"><button class="browse" data-target="' + p + 'image">Browse</button></div>') +
+        FIELD('logo,title', '<div class="row"><label>Logo size</label><input type="range" min="10" max="100" data-bind="' + p + 'logoScale" data-type="num"><span class="val"></span></div>') +
+        FIELD('logo,title', '<div class="row"><label>Title</label><input type="text" data-bind="' + p + 'title" class="grow"></div>') +
+        FIELD('title', '<div class="row"><label>Subtitle</label><input type="text" data-bind="' + p + 'subtitle" class="grow"></div>') +
+        FIELD('logo,title', '<div class="row"><label>Text size</label><input type="range" min="30" max="250" data-bind="' + p + 'textScale" data-type="num"><span class="val"></span></div>') +
+        FIELD('video', '<div class="row"><label>Video file</label><input type="text" data-bind="' + p + 'video" class="grow" placeholder="C:\\Videos\\clip.mp4"><button class="browse" data-kind="video" data-target="' + p + 'video">Browse</button></div><div class="muted">Loops silently.</div>') +
+        FIELD('template', '<div class="row"><label>Template</label><select data-tpl="' + k + '" class="grow"></select><button data-tpledit="' + k + '">Edit</button></div><div class="editor hide" data-tpleditor="' + k + '"></div>') +
+        FIELD('camera', '<div class="row"><label>Camera</label><span class="grow muted" data-camname="' + k + '"></span><button data-tab-go="layers">Choose camera</button></div>') +
+        FIELD('span', '<div class="muted">This zone is see-through: the span background (and a wall-wide camera) shows here. Change it in Design → Wall background.</div>') +
+        FIELD('image,video', '<div class="row"><label>Fit</label><select data-bind="' + p + 'fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit whole picture</option><option value="stretch">Stretch</option></select></div>') +
+        '<div class="row"><label>Caption</label><input type="text" data-bind="' + p + 'caption" class="grow" placeholder="e.g. LIVE"></div>' +
+        FIELD('logo,title,lyrics,template,video,image,empty', '<div class="row"><label>Panel shade</label><input type="range" min="0" max="100" data-bind="' + p + 'panelOpacity" data-type="num"><span class="val"></span></div>' +
+        '<div class="row"><label><input type="checkbox" data-bind="' + p + 'spotlight"> Spotlight glow</label></div>') +
+        '<div class="msg" data-zmsg="' + k + '"></div></details>';
+    }).join('');
+    zoneCardsSig = cardSig();
+    bindAll($('#zoneCards'));
+    $$('[data-mode]').forEach((b) => b.onclick = () => setMode(b.closest('[data-zone]').dataset.zone, b.dataset.mode));
+    $$('[data-copy]').forEach((b) => b.onclick = (e) => { e.preventDefault(); const a = b.dataset.copy; ZONES_().forEach(([k]) => { if (k !== a) cfg.zones[k] = JSON.parse(JSON.stringify(cfg.zones[a])); }); changed({ now: true }); });
+    $$('[data-tpl]').forEach((s) => s.onchange = () => { const z = cfg.zones[s.dataset.tpl]; z.template = s.value; z.tplParams = {}; changed(); openZoneEditor(s.dataset.tpl, true); });
+    $$('[data-tpledit]').forEach((b) => b.onclick = () => openZoneEditor(b.dataset.tpledit));
+  }
+  function openZoneEditor(k, keepOpen) {
+    const box = $('[data-tpleditor="' + k + '"]');
+    if (!keepOpen && !box.classList.contains('hide')) { box.classList.add('hide'); box._r && box._r.stop(); return; }
+    if (keepOpen && box.classList.contains('hide')) return;
+    box.classList.remove('hide');
+    templateEditor(box, () => cfg.zones[k].template, () => cfg.zones[k].tplParams || {}, (p) => { cfg.zones[k].tplParams = p; });
+  }
+  function zmsg(k, t, err) { show($('[data-zmsg="' + k + '"]'), t, err); }
+  let zoneCardsSig = '';
+  const cardSig = () => JSON.stringify(ZONES_());
+  function renderZones() {
+    if (cardSig() !== zoneCardsSig) { buildZoneCards(); buildZoneButtons(); }
+    renderDesigner();
+    for (const [k] of ZONES_()) {
+      const card = $('[data-zone="' + k + '"]'), z = cfg.zones[k];
+      $('[data-zmode="' + k + '"]', card).textContent = ' · ' + (LZ.MODES[z.mode] || '').split(' (')[0];
+      $$('[data-mode]', card).forEach((b) => b.classList.toggle('on', b.dataset.mode === z.mode));
+      $$('[data-modes]', card).forEach((f) => f.classList.toggle('hide', !f.dataset.modes.split(',').includes(z.mode)));
+      const ts = $('[data-tpl]', card); ts._v = z.template; templateOptions(ts, false);
+      $('[data-camname]', card).textContent = cfg.camera.device ? (cfg.camera.label || 'Chosen camera') + (cfg.layers.camera.on ? '' : ' (camera layer is off)') : 'No camera chosen yet';
+    }
+    syncAll($('#zoneCards'));
+  }
+
+  // ---------- DESIGN tab ----------
+  function setupDesign() {
+    $('#themeSel').innerHTML = '<option value="">Choose a preset…</option>' + Object.entries(LZ.THEMES).map(([id, t]) => '<option value="' + id + '">' + esc(t.label) + '</option>').join('');
+    $('#themeSel').onchange = (e) => { const t = LZ.THEMES[e.target.value]; if (!t) return; Object.assign(cfg.theme, t, { preset: e.target.value }); delete cfg.theme.label; cfg.lyrics.color = t.text; if (t.mode === 'light') cfg.lyrics.shadow = false; changed({ now: true }); };
+    $('#bgSel').onchange = (e) => { cfg.theme.background = e.target.value; cfg.theme.bgParams = {}; changed({ now: true }); openBgEditor(); };
+  }
+  function openBgEditor() {
+    const id = cfg.theme.background, box = $('#bgEditor');
+    if (id === '_video' || id === '_image') { box._r && box._r.stop(); box.innerHTML = ''; return; }
+    templateEditor(box, () => cfg.theme.background, () => cfg.theme.bgParams || {}, (p) => { cfg.theme.bgParams = p; });
+  }
+  function renderDesign() {
+    $('#themeSel').value = LZ.THEMES[cfg.theme.preset] ? cfg.theme.preset : '';
+    const bs = $('#bgSel'); bs._v = cfg.theme.background; templateOptions(bs, true);
+    $$('.bgfile').forEach((r) => r.classList.toggle('hide', r.dataset.for !== cfg.theme.background));
+  }
+
+  // ---------- TEMPLATES tab ----------
+  let selTpl = 'neon-beams', galleryDrawn = '';
+  function allTemplates() { return Object.entries(cfg.customTemplates || {}).map(([id, t]) => Object.assign({ id, cat: 'My templates' }, t)).concat(BG.TEMPLATES); }
+  function drawGallery() {
+    const cat = $('#tplCat').value, list = allTemplates().filter((t) => !cat || t.cat === cat);
+    const sig = cat + JSON.stringify(cfg.customTemplates) + cfg.theme.edge1 + cfg.theme.edge2 + cfg.theme.base + cfg.theme.base2;
+    if (sig !== galleryDrawn) {
+      galleryDrawn = sig;
+      $('#gallery').innerHTML = list.map((t) => '<div class="tile" data-t="' + esc(t.id) + '"><canvas width="240" height="135"></canvas><span>' + esc(t.name) + '</span><em>' + esc(t.cat) + '</em></div>').join('');
+      const tiles = $$('.tile'), mine = galleryDrawn;
+      let at = 0;
+      const still = () => {   // one still frame per tile, a few at a time, so the window never freezes
+        if (galleryDrawn !== mine) return;
+        const end = Math.min(tiles.length, at + 4);
+        for (; at < end; at++) { const t = tiles[at]; t._r.set(t.dataset.t, cfg.theme, {}, cfg.customTemplates); t._r.frame(4.8); }
+        if (at < tiles.length) setTimeout(still, 16);
+      };
+      tiles.forEach((tile) => {
+        const cv = $('canvas', tile), r = new BG.Renderer(cv); tile._r = r;
+        tile.onmouseenter = () => { r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates); r.start(); }; tile.onmouseleave = () => r.stop();
+        tile.onclick = () => { selTpl = tile.dataset.t; markSel(); openTplEditor(); };
+      });
+      setTimeout(still, 0);
+    }
+    markSel();
+  }
+  function markSel() { $$('.tile').forEach((t) => t.classList.toggle('sel', t.dataset.t === selTpl)); }
+  let tplDraft = {};
+  function openTplEditor() {
+    tplDraft = {};
+    const t = BG.findTemplate(selTpl, cfg.customTemplates);
+    $('#tplEditName').textContent = t.name;
+    $('#tplDelete').classList.toggle('hide', !(cfg.customTemplates || {})[selTpl]);
+    templateEditor($('#tplEditor'), () => selTpl, () => tplDraft, (p) => { tplDraft = p; });
+  }
+  function useTemplate(target) {
+    const params = JSON.parse(JSON.stringify(tplDraft));
+    if (target === 'bg') { cfg.theme.background = selTpl; cfg.theme.bgParams = params; }
+    else (target === 'all' ? LZ.zoneIds(cfg) : [target]).forEach((k) => { const z = cfg.zones[k]; if (!z) return; z.mode = 'template'; z.template = selTpl; z.tplParams = JSON.parse(JSON.stringify(params)); z.lastMedia = 'template'; });
+    changed({ now: true });
+  }
+  $('#tplToBg').onclick = () => useTemplate('bg');
+  $('#tplSave').onclick = () => {
+    const name = $('#tplSaveName').value.trim() || (BG.findTemplate(selTpl, cfg.customTemplates).name + ' (mine)');
+    const base = BG.findTemplate(selTpl, cfg.customTemplates);
+    const id = 'my-' + Date.now().toString(36);
+    cfg.customTemplates[id] = { name, r: base.r, p: Object.assign({}, base.p, tplDraft), cat: 'My templates' };
+    selTpl = id; $('#tplSaveName').value = ''; changed({ now: true }); buildCats(); drawGallery(); openTplEditor();
+  };
+  $('#tplDelete').onclick = () => { delete cfg.customTemplates[selTpl]; selTpl = 'neon-beams'; changed({ now: true }); buildCats(); drawGallery(); openTplEditor(); };
+  function buildCats() {
+    const cats = Array.from(new Set(allTemplates().map((t) => t.cat)));
+    const cur = $('#tplCat').value;
+    $('#tplCat').innerHTML = '<option value="">All (' + allTemplates().length + ')</option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+    $('#tplCat').value = cats.includes(cur) ? cur : '';
+  }
+  $('#tplCat').onchange = drawGallery;
+
+  // ---------- layers strip ----------
+  function buildLayers() {
+    $('#layers').innerHTML = LZ.LAYERS.map(([k, name, hint]) => '<div class="lyr" title="' + esc(hint) + '"><button data-lyr="' + k + '">' + esc(name) + '</button>' +
+      '<input type="range" min="0" max="100" data-lyrop="' + k + '"><div class="pct" data-lyrpct="' + k + '"></div></div>').join('');
+    $$('[data-lyr]').forEach((b) => b.onclick = () => { if (PAID_LAYERS.includes(b.dataset.lyr) && !can('layers')) return needPlan('Standard'); const l = cfg.layers[b.dataset.lyr]; l.on = !l.on; lastPreset = ''; changed({ now: true }); });
+    $$('[data-lyrop]').forEach((r) => r.oninput = () => { cfg.layers[r.dataset.lyrop].opacity = +r.value; changed(); });
+  }
+  const PAID_LAYERS = ['camera', 'announcements'];
+  function renderLayers() {
+    for (const [k] of LZ.LAYERS) {
+      $('[data-lyr="' + k + '"]').closest('.lyr').classList.toggle('locked', PAID_LAYERS.includes(k) && !can('layers'));
+      const l = cfg.layers[k];
+      $('[data-lyr="' + k + '"]').classList.toggle('on', !!l.on);
+      const r = $('[data-lyrop="' + k + '"]'); if (document.activeElement !== r) r.value = l.opacity;
+      $('[data-lyrpct="' + k + '"]').textContent = (l.on ? '' : 'off · ') + l.opacity + '%';
+    }
+  }
+
+  // ---------- layer presets ----------
+  function allPresets() {
+    return Object.entries(LZ.LAYER_PRESETS).map(([id, p]) => Object.assign({ id, builtin: true }, p))
+      .concat(myPresets.map((p, i) => Object.assign({ id: 'my-' + i, hint: 'My preset' }, p)));
+  }
+  function usePreset(id) {
+    if (!can('layers')) return needPlan('Standard');
+    const p = allPresets().find((x) => x.id === id); if (!p) return;
+    LZ.applyPreset(cfg, p); lastPreset = id; changed({ now: true });
+  }
+  function renderPresets() {
+    $('#presets').innerHTML = allPresets().map((p, n) => '<div class="pre"><button data-pre="' + esc(p.id) + '"' + (p.id === lastPreset ? ' class="on"' : '') + ' title="' + esc(p.hint || '') + (n < 9 ? ' (key ' + (n + 1) + ')' : '') + '">' + esc(p.label) + '<small>' + esc(p.hint || '') + '</small></button>' +
+      (p.builtin ? '' : '<button data-predel="' + esc(p.id) + '" title="Delete">✕</button>') + '</div>').join('');
+    $$('[data-pre]').forEach((b) => b.onclick = () => usePreset(b.dataset.pre));
+    $('#presets').classList.toggle('locked', !can('layers'));
+    $$('[data-predel]').forEach((b) => b.onclick = () => {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; return; }
+      myPresets.splice(+b.dataset.predel.slice(3), 1); app.setPresets(myPresets).catch(() => {}); renderPresets();
+    });
+  }
+  $('#presetSave').onclick = () => {
+    const box = document.createElement('div'); box.className = 'row';
+    box.innerHTML = '<input type="text" class="grow" placeholder="Name, e.g. Youth service"><button class="primary">Save</button>';
+    $('#presets').before(box); const inp = $('input', box); inp.focus();
+    const go = () => { const n = inp.value.trim(); if (!n) return box.remove();
+      const p = LZ.capturePreset(cfg, n); const i = myPresets.findIndex((x) => x.label === n);
+      if (i >= 0) myPresets[i] = p; else myPresets.push(p);
+      app.setPresets(myPresets).catch(() => {}); box.remove(); renderPresets(); };
+    $('button', box).onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') box.remove(); };
+  };
+
+  // ---------- LAYERS tab: span background, camera ----------
+  $('#spanAll').onclick = () => { ZONES_().forEach(([k]) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
+  $('#spanSides').onclick = () => { const r = LZ.roles(cfg); LZ.zoneIds(cfg).filter((k) => r[k] !== 'center').forEach((k) => { cfg.zones[k].mode = 'span'; cfg.zones[k].lastMedia = 'span'; }); cfg.layers.background.on = true; changed({ now: true }); };
+  let cams = [];
+  async function scanCameras(ask) {
+    try {
+      if (ask) { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); s.getTracks().forEach((t) => t.stop()); }
+      cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      if (ask) show('#camMsg', cams.length ? 'Found ' + cams.length + ' camera(s).' : 'No cameras found. Plug one in, then press Find cameras.', !cams.length);
+    } catch (e) { cams = []; if (ask) show('#camMsg', 'Could not open the cameras: ' + (e.message || e.name), true); }
+    renderCamera();
+  }
+  function renderCamera() {
+    const c = cfg.camera, sel = $('#camSel');
+    let h = '<option value="">— none —</option>' + cams.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || 'Camera ' + (i + 1)) + '</option>').join('');
+    if (c.device && !cams.some((d) => d.deviceId === c.device)) h += '<option value="' + esc(c.device) + '">' + esc(c.label || 'Saved camera') + ' (not found)</option>';
+    if (document.activeElement !== sel) { sel.innerHTML = h; sel.value = c.device || ''; }
+    $('#camRes').value = c.width + 'x' + c.height;
+  }
+  $('#camSel').onchange = (e) => { const d = cams.find((x) => x.deviceId === e.target.value); cfg.camera.device = e.target.value; cfg.camera.label = d ? d.label : ''; if (cfg.camera.device) cfg.layers.camera.on = true; changed({ now: true }); };
+  $('#camRes').onchange = (e) => { const [w, h] = e.target.value.split('x').map(Number); cfg.camera.width = w; cfg.camera.height = h; changed({ now: true }); };
+  $('#camScan').onclick = () => scanCameras(true);
+  function cameraInto(which) {
+    const r = LZ.roles(cfg), ids = which === 'sides' ? LZ.zoneIds(cfg).filter((k) => r[k] !== 'center') : which === 'centre' ? LZ.zoneIds(cfg).filter((k) => r[k] === 'center') : [which];
+    ids.forEach((k) => LZ.setZoneMode(cfg, k, 'camera'));
+    cfg.camera.span = false; cfg.layers.camera.on = true; changed({ now: true });
+    if (!cfg.camera.device) show('#camMsg', 'Now choose the camera above.', true);
+  }
+  // buttons that name each zone (camera, templates)
+  function buildZoneButtons() {
+    const zb = ZONES_().map(([k, n]) => '<button data-zb="' + esc(k) + '">' + esc(n) + '</button>').join('');
+    $('#camZones').innerHTML = (cfg.partitions.length > 1 ? '<button data-zb="centre">Centre</button><button data-zb="sides">All but the centre</button>' : '') + zb;
+    $$('#camZones [data-zb]').forEach((b) => b.onclick = () => cameraInto(b.dataset.zb));
+    $('#tplZones').innerHTML = zb + (cfg.partitions.length > 1 ? '<button data-zb="all">Every zone</button>' : '');
+    $$('#tplZones [data-zb]').forEach((b) => b.onclick = () => useTemplate(b.dataset.zb));
+  }
+
+  // ---------- WALL DESIGNER: any number of zones, any sizes ----------
+  let selPart = null;
+  const partOf = (id) => cfg.partitions.find((p) => p.id === id);
+  const near = (a, b) => Math.abs(a - b) < 0.3;
+  const r2 = (v) => Math.round(v * 2) / 2;
+  function partMsg(t, err) { show('#partMsg', t, err); }
+  // a new design keeps what each zone showed: new zones take the content of the old zone with the same role
+  function setParts(list, msg) {
+    const oldRoles = LZ.roles(cfg), oldZones = cfg.zones;
+    const byRole = {}; for (const [id, role] of Object.entries(oldRoles)) if (!byRole[role]) byRole[role] = id;
+    cfg.partitions = LZ.cleanParts(list);
+    const newRoles = LZ.roles(cfg);
+    for (const p of cfg.partitions) if (!oldZones[p.id]) {
+      const from = byRole[newRoles[p.id]] || byRole.center || Object.keys(oldZones)[0];
+      if (from && oldZones[from]) cfg.zones[p.id] = JSON.parse(JSON.stringify(oldZones[from]));
+    }
+    LZ.ensureZones(cfg);
+    if (!partOf(selPart)) selPart = null;
+    changed({ now: true });
+    if (msg) partMsg(msg);
+  }
+  function buildWalls() {
+    $('#walls').innerHTML = Object.entries(LZ.WALLS).map(([id, w]) => '<button data-wall="' + id + '"' + (/^\d+$/.test(w.label) ? ' class="big1"' : '') + '>' + esc(w.label) + '</button>').join('');
+    $$('[data-wall]').forEach((b) => b.onclick = () => { selPart = null; setParts(LZ.WALLS[b.dataset.wall].make(), 'Wall now has ' + LZ.WALLS[b.dataset.wall].make().length + ' zone(s).'); });
+  }
+  $('#partMake').onclick = () => { const n = Math.max(1, Math.min(LZ.MAX_PARTS, +$('#partN').value || 1)); selPart = null; setParts(LZ.columns(n), 'Wall now has ' + n + ' equal zone(s).'); };
+  $('#partEqual').onclick = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions));
+    // zones in one row (same top and height) share that row's width equally
+    const rows = {};
+    for (const p of ps) (rows[p.y + ':' + p.h] = rows[p.y + ':' + p.h] || []).push(p);
+    let changedAny = false;
+    for (const row of Object.values(rows)) {
+      row.sort((a, b) => a.x - b.x);
+      const x0 = row[0].x, x1 = row[row.length - 1].x + row[row.length - 1].w, w = (x1 - x0) / row.length;
+      row.forEach((p, i) => { p.x = Math.round((x0 + i * w) * 100) / 100; p.w = Math.round(w * 100) / 100; changedAny = true; });
+    }
+    if (changedAny) setParts(ps, 'Widths made equal.');
+  };
+  $('#partAdd').onclick = () => {
+    if (cfg.partitions.length >= LZ.MAX_PARTS) return partMsg('That is the most zones a wall can have (' + LZ.MAX_PARTS + ').', true);
+    const all = cfg.partitions;
+    if (all.every((p) => p.y === 0 && p.h === 100)) { selPart = null; return setParts(LZ.columns(all.length + 1), 'Added a zone: now ' + (all.length + 1) + ' equal zones.'); }
+    const big = all.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    split(big.id, 'v');
+  };
+  function split(id, dir) {
+    if (cfg.partitions.length >= LZ.MAX_PARTS) return partMsg('That is the most zones a wall can have (' + LZ.MAX_PARTS + ').', true);
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), i = ps.findIndex((p) => p.id === id); if (i < 0) return;
+    const p = ps[i], n = { id: LZ.newPartId(), name: 'Zone ' + (ps.length + 1), x: p.x, y: p.y, w: p.w, h: p.h };
+    if (dir === 'v') { const half = r2(p.w / 2); n.x = Math.round((p.x + half) * 100) / 100; n.w = Math.round((p.w - half) * 100) / 100; p.w = half; }
+    else { const half = r2(p.h / 2); n.y = Math.round((p.y + half) * 100) / 100; n.h = Math.round((p.h - half) * 100) / 100; p.h = half; }
+    cfg.zones[n.id] = JSON.parse(JSON.stringify(cfg.zones[id]));
+    ps.splice(i + 1, 0, n);
+    selPart = n.id;
+    setParts(ps, '"' + p.name + '" split in two.');
+  }
+  $('#partSplitV').onclick = () => selPart && split(selPart, 'v');
+  $('#partSplitH').onclick = () => selPart && split(selPart, 'h');
+  $('#partDel').onclick = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), i = ps.findIndex((p) => p.id === selPart); if (i < 0) return;
+    if (ps.length === 1) return partMsg('The wall needs at least one zone.', true);
+    const p = ps[i];
+    // a neighbour with the same full edge takes its space; otherwise the space shows the background
+    const q = ps.find((o) => o !== p && near(o.y, p.y) && near(o.h, p.h) && (near(o.x + o.w, p.x) || near(o.x, p.x + p.w)))
+      || ps.find((o) => o !== p && near(o.x, p.x) && near(o.w, p.w) && (near(o.y + o.h, p.y) || near(o.y, p.y + p.h)));
+    if (q) {
+      if (near(q.y, p.y) && near(q.h, p.h)) { const x = Math.min(q.x, p.x); q.w = Math.round((q.w + p.w) * 100) / 100; q.x = x; }
+      else { const y = Math.min(q.y, p.y); q.h = Math.round((q.h + p.h) * 100) / 100; q.y = y; }
+    }
+    ps.splice(i, 1); selPart = q ? q.id : null;
+    setParts(ps, '"' + p.name + '" removed' + (q ? '; "' + q.name + '" took its space.' : '. Its space shows the background.'));
+  };
+  $('#partEdit').onclick = () => { const c = $('[data-zone="' + selPart + '"]'); if (c) { c.open = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  $('#partName').oninput = (e) => { const p = partOf(selPart); if (!p) return; p.name = e.target.value || 'Zone'; changed({ noRender: true }); renderDesigner(); zoneCardsSig = ''; clearTimeout(window._pn); window._pn = setTimeout(() => renderAll(), 400); };
+  $$('[data-pp]').forEach((el) => el.onchange = () => {
+    const ps = JSON.parse(JSON.stringify(cfg.partitions)), p = ps.find((o) => o.id === selPart); if (!p) return;
+    p[el.dataset.pp] = Math.max(el.dataset.pp === 'w' || el.dataset.pp === 'h' ? 1 : 0, Math.min(100, +el.value || 0));
+    setParts(ps);
+  });
+  function renderDesigner() {
+    const box = $('#designer'), W = +cfg.canvas.w, H = +cfg.canvas.h, px = LZ.computeZones(cfg);
+    box.style.aspectRatio = W + ' / ' + H;
+    $('#partCount').textContent = cfg.partitions.length + (cfg.partitions.length === 1 ? ' zone' : ' zones');
+    $('#partN').value = cfg.partitions.length;
+    if (!dragging) {
+      box.innerHTML = cfg.partitions.map((p) => '<div class="part' + (p.id === selPart ? ' sel' : '') + '" data-part="' + esc(p.id) + '" style="left:' + p.x + '%;top:' + p.y + '%;width:' + p.w + '%;height:' + p.h + '%"><div><b>' + esc(p.name) + '</b>' +
+        (px[p.id] ? '<small>' + px[p.id].w + '×' + px[p.id].h + '</small>' : '') + '<i>' + esc((LZ.MODES[cfg.zones[p.id] && cfg.zones[p.id].mode] || '').split(' (')[0]) + '</i></div></div>').join('') +
+        cfg.partitions.map((p) => (p.x + p.w < 99.9 ? '<div class="h hR" data-edge="x" data-at="' + (p.x + p.w) + '" style="left:' + (p.x + p.w) + '%;top:' + p.y + '%;height:' + p.h + '%;bottom:auto"></div>' : '') +
+          (p.y + p.h < 99.9 ? '<div class="h hB" data-edge="y" data-at="' + (p.y + p.h) + '" style="top:' + (p.y + p.h) + '%;left:' + p.x + '%;width:' + p.w + '%;right:auto"></div>' : '')).join('');
+      $$('[data-part]', box).forEach((el) => el.onclick = () => { selPart = el.dataset.part; renderDesigner(); });
+      $$('.h', box).forEach((h) => h.onpointerdown = (e) => startDrag(e, h));
+    }
+    const p = partOf(selPart);
+    $('#partTools').classList.toggle('hide', !p);
+    if (p) {
+      if (document.activeElement !== $('#partName')) $('#partName').value = p.name;
+      $$('[data-pp]').forEach((el) => { if (document.activeElement !== el) el.value = p[el.dataset.pp]; });
+      $('#partPx').textContent = px[p.id] ? px[p.id].w + ' × ' + px[p.id].h + ' px on the wall' : '';
+    }
+  }
+  // dragging a handle moves that edge for every zone that shares it
+  let dragging = null;
+  function startDrag(e, h) {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag');
+    const axis = h.dataset.edge, at = +h.dataset.at, box = $('#designer').getBoundingClientRect();
+    const start = JSON.parse(JSON.stringify(cfg.partitions));
+    const size = axis === 'x' ? 'w' : 'h';
+    const before = start.filter((p) => near(p[axis] + p[size], at)), after = start.filter((p) => near(p[axis], at));
+    // only the zones touching the handle's own span move
+    dragging = { axis, at };
+    h.onpointermove = (ev) => {
+      let v = axis === 'x' ? (ev.clientX - box.left) / box.width * 100 : (ev.clientY - box.top) / box.height * 100;
+      v = r2(v);
+      const lo = Math.max(...before.map((p) => p[axis] + 2)), hi = Math.min(...after.map((p) => p[axis] + p[size] - 2), 100);
+      v = Math.max(lo, Math.min(hi, v));
+      for (const p of cfg.partitions) {
+        const s0 = start.find((o) => o.id === p.id);
+        if (before.some((o) => o.id === p.id)) p[size] = Math.round((v - s0[axis]) * 100) / 100;
+        if (after.some((o) => o.id === p.id)) { p[size] = Math.round((s0[axis] + s0[size] - v) * 100) / 100; p[axis] = v; }
+        const el = $('[data-part="' + p.id + '"]');
+        if (el) Object.assign(el.style, { left: p.x + '%', top: p.y + '%', width: p.w + '%', height: p.h + '%' });
+      }
+      h.style[axis === 'x' ? 'left' : 'top'] = v + '%';
+      changed({ noRender: true });
+    };
+    h.onpointerup = () => { h.onpointermove = null; dragging = null; changed({ now: true }); };
+  }
+
+  // ---------- the LED screen: found by itself, and said so ----------
+  let knownScreens = null, bannerFor = null;
+  function screensChanged(list, first) {
+    const before = knownScreens; knownScreens = list.map((d) => d.id);
+    const led = list.filter((d) => !d.primary && !d.thisWindow);
+    if (first) {
+      // first start: take the extra screen as the LED screen, and size the wall to it if the wall was never set
+      const cur = list.find((d) => d.id === cfg.output.display);
+      if (!cur && led.length) {
+        cfg.output.display = led[0].id;
+        if (+cfg.canvas.w === 1920 && +cfg.canvas.h === 1080 && (led[0].width !== 1920 || led[0].height !== 1080)) { cfg.canvas.w = led[0].width; cfg.canvas.h = led[0].height; }
+        changed({ now: true });
+        banner(led[0], 'LED screen found: ' + describe(led[0]) + '. The wall will go there.', true);
+      }
+      return;
+    }
+    const added = list.filter((d) => before && !before.includes(d.id) && !d.thisWindow);
+    if (added.length) banner(added[0], 'New screen plugged in: ' + describe(added[0]) + '.');
+  }
+  function describe(d) { return 'Screen ' + d.index + (d.label ? ' (' + d.label + ')' : '') + ', ' + d.width + ' × ' + d.height + ' pixels'; }
+  function banner(d, text, used) {
+    bannerFor = d;
+    $('#bannerText').textContent = text + (+cfg.canvas.w !== d.width || +cfg.canvas.h !== d.height ? ' Your wall is set to ' + cfg.canvas.w + ' × ' + cfg.canvas.h + '.' : ' Your wall matches it.');
+    $('#bannerUse').classList.toggle('hide', !!used || cfg.output.display === d.id);
+    $('#bannerMatch').classList.toggle('hide', +cfg.canvas.w === d.width && +cfg.canvas.h === d.height);
+    $('#banner').classList.add('show');
+  }
+  $('#bannerUse').onclick = () => { if (!bannerFor) return; cfg.output.display = bannerFor.id; changed({ now: true }); banner(bannerFor, 'Using ' + describe(bannerFor) + ' for the LED wall.', true); };
+  $('#bannerMatch').onclick = () => { if (!bannerFor) return; cfg.canvas.w = bannerFor.width; cfg.canvas.h = bannerFor.height; changed({ now: true }); banner(bannerFor, 'Wall size now matches ' + describe(bannerFor) + '.', cfg.output.display === bannerFor.id); };
+  $('#bannerClose').onclick = () => $('#banner').classList.remove('show');
+  $('#ledChip').onclick = () => goTab('setup');
+  function renderLedChip() {
+    const d = chosenDisplay(), led = d && !(d.thisWindow && displays.length > 1);
+    $('#ledChip').classList.toggle('found', !!led);
+    $('#ledChip').textContent = led ? 'LED screen: ' + d.index + ' · ' + d.width + '×' + d.height : (displays.length <= 1 ? 'No LED screen plugged in' : 'Choose the LED screen');
+  }
+
+  // ---------- OUTPUT tab ----------
+  async function refreshDisplays() { try { displays = await app.displays(); } catch (e) { displays = []; } renderDisplays(); }
+  function chosenDisplay() {
+    const want = cfg.output.display;
+    return displays.find((d) => d.id === want) || displays.find((d) => !d.primary && !d.thisWindow) || displays.find((d) => !d.thisWindow) || displays[0];
+  }
+  function renderDisplays() {
+    const ch = chosenDisplay();
+    $('#dispList').innerHTML = displays.map((d) => '<button data-disp="' + esc(d.id) + '"' + (ch && ch.id === d.id ? ' class="on"' : '') + '><b>' + d.index + '. ' + esc(d.label) + '</b><small>' + d.width + '×' + d.height +
+      (d.primary ? ' · main screen' : '') + (d.thisWindow ? ' · this window' : '') + (d.scale !== 1 ? ' · scaling ' + Math.round(d.scale * 100) + '%' : '') + '</small></button>').join('') || '<div class="muted">No screens found.</div>';
+    $$('[data-disp]').forEach((b) => b.onclick = () => { cfg.output.display = b.dataset.disp; changed({ now: true }); if (outState.open && !outState.windowed) goLive(false); });
+    $('#offsetRow').classList.toggle('hide', cfg.output.scale !== 'pixel');
+    renderCanvasInfo(); renderOutput(); renderLedChip();
+  }
+  function renderCanvasInfo() {
+    const d = chosenDisplay(), W = +cfg.canvas.w, H = +cfg.canvas.h;
+    let t = '';
+    if (d) {
+      t = 'LED screen ' + d.index + ' is ' + d.width + '×' + d.height + '. ';
+      if (cfg.output.scale === 'pixel') t += (cfg.offset.x + W > d.width || cfg.offset.y + H > d.height) ? '⚠ The wall does not fit on that screen at this X/Y; part of it will be cut off.' : 'The wall fits.';
+      else if (W !== d.width || H !== d.height) t += 'The wall (' + W + '×' + H + ') will be scaled to the screen. If your LED panels are smaller than the screen signal, keep your wall size and choose Pixel for pixel.';
+      else t += 'Same size as the wall: pixel for pixel.';
+    }
+    $('#canvasInfo').textContent = t;
+  }
+  $('#sizePreset').onchange = (e) => { const m = /^(\d+)x(\d+)$/.exec(e.target.value); if (m) { cfg.canvas.w = +m[1]; cfg.canvas.h = +m[2]; changed({ now: true }); } e.target.value = ''; };
+  $('#matchScreen').onclick = () => { const d = chosenDisplay(); if (!d) return; cfg.canvas.w = d.width; cfg.canvas.h = d.height; changed({ now: true }); };
+  $('#dispIdentify').onclick = () => app.identify().catch(() => {});
+  $('#dispRefresh').onclick = refreshDisplays;
+  async function goLive(windowed) {
+    if (!can('output')) return openLicence();
+    const d = chosenDisplay();
+    if (!windowed && d && d.thisWindow && displays.length > 1) show('#outMsg', 'That is the screen this window is on. Pick the LED screen above.', true);
+    try {
+      outState = await app.openOutput({ displayId: d ? d.id : '', windowed: !!windowed });
+      if (!windowed && d && !(d.thisWindow && displays.length > 1)) show('#outMsg', 'Live on screen ' + d.index + ' (' + d.label + ').');
+      if (windowed) show('#outMsg', 'Opened in a window.');
+      if (outState.note) show('#outMsg', outState.note);
+    } catch (e) { show('#outMsg', e.message, true); }
+    renderOutput();
+  }
+  $('#openOutput').onclick = () => goLive(false);
+  $('#openWindow').onclick = () => goLive(true);
+  $('#closeOutput').onclick = () => app.closeOutput().then((s) => { outState = s; renderOutput(); show('#outMsg', 'Output stopped.'); });
+  $('#btnOutput').onclick = () => { if (outState.open) app.closeOutput().then((s) => { outState = s; renderOutput(); }); else goLive(false); };
+  function renderOutput() {
+    const b = $('#btnOutput'), d = displays.find((x) => x.id === outState.displayId);
+    b.classList.toggle('live', !!outState.open); b.classList.toggle('primary', !outState.open);
+    b.textContent = outState.open ? '■ Stop LED output' : '▶ Go live on LED';
+    $('#connText').textContent = outState.open ? 'LED output on ' + (outState.windowed ? 'a window' : 'screen ' + (d ? d.index + ' (' + d.label + ')' : '')) : 'LED output off';
+    $('#previewTag').textContent = outState.open ? '● LIVE' : 'Preview'; $('#previewTag').classList.toggle('live', !!outState.open);
+    toPreview({ type: 'output', open: !!outState.open });
+  }
+  app.onOutput((s) => { outState = s || { open: false }; renderOutput(); });
+  app.onDisplays((list) => { displays = list || []; screensChanged(displays, false); renderDisplays(); });
+
+  // the preview keeps the wall's shape
+  function sizePreview() { const f = $('#preview'); f.style.height = Math.round(f.clientWidth * (+cfg.canvas.h / +cfg.canvas.w)) + 'px'; }
+  window.addEventListener('resize', sizePreview);
+
+  // ---------- backup ----------
+  $('#exportBtn').onclick = () => {
+    const data = JSON.stringify({ ledzones: 1, config: cfg, looks }, null, 1);
+    const box = $('#exportBox'); box.classList.remove('hide'); box.value = data; box.select();
+    $('#importPasteRow').classList.remove('hide');
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'gaz-led-studio-settings.json'; a.click(); } catch (e) {}
+  };
+  function importData(text) {
+    try { const d = JSON.parse(text); cfg = LZ.normalizeConfig(d.config || d); if (Array.isArray(d.looks)) { looks = d.looks; saveLooks(); } changed({ now: true }); renderLooks(); show('#connMsg', 'Settings imported.'); }
+    catch (e) { show('#connMsg', 'That is not a valid settings file.', true); }
+  }
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importData(String(r.result)); r.readAsText(f); e.target.value = ''; };
+  $('#importPaste').onclick = () => importData($('#exportBox').value);
+  $('#resetBtn').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click again to reset'; return; }
+    const keep = { lyrics: cfg.lyrics, output: cfg.output, canvas: cfg.canvas }; cfg = LZ.normalizeConfig(keep); delete b.dataset.sure; b.textContent = 'Reset all'; changed({ now: true }); };
+
+  // ---------- registration: free trial and plans ----------
+  function needPlan(name) { openLicence('That needs the ' + name + ' plan (or the free trial).'); }
+  function renderLicence() {
+    const l = licence, b = $('#planBadge');
+    const day = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; } };
+    let text = 'Register', cls = 'bad';
+    if (l.status === 'trial') { text = 'Free trial · ' + l.daysLeft + (l.daysLeft === 1 ? ' day left' : ' days left'); cls = l.daysLeft <= 2 ? 'warn' : 'ok'; }
+    else if (l.status === 'active') { text = l.plan + ' · until ' + day(l.ends); cls = 'ok'; }
+    else if (l.status === 'ending') { text = l.plan + ' · ends ' + day(l.ends); cls = 'warn'; }
+    else if (l.status === 'trial_over') text = 'Trial ended · Buy a plan';
+    else if (l.status === 'ended') text = l.plan + ' ended · Renew';
+    else if (l.status === 'revoked') text = 'Licence stopped · Contact us';
+    b.textContent = text; b.className = cls;
+    const reg = !!l.registered;
+    $('#licRegister').classList.toggle('hide', reg);
+    $('#licUnlock').classList.toggle('hide', !reg);
+    $('#licClose').classList.toggle('hide', !reg);
+    $('#licForEmail').textContent = l.email || '';
+    $('#licTitle').textContent = reg ? 'Your GAZ LED Studio plan' : 'Start your free trial';
+    $('#licIntro').classList.toggle('hide', reg);
+    const st = $('#licState');
+    st.classList.toggle('hide', !reg);
+    st.textContent = {
+      trial: 'Free trial with every feature until ' + day(l.trialEnds) + '.',
+      active: l.plan + ' plan for ' + l.email + ', until ' + day(l.ends) + '.',
+      ending: l.plan + ' plan for ' + l.email + ' ends on ' + day(l.ends) + '. Renew to keep going live.',
+      trial_over: 'Your free trial ended on ' + day(l.trialEnds) + '. Buy a plan to go live on the LED wall again. Your settings are all kept.',
+      ended: 'Your ' + l.plan + ' plan ended on ' + day(l.ends) + '. Renew to go live again. Your settings are all kept.',
+      revoked: 'This licence was stopped by Gaz Media. Please contact us on WhatsApp: 0706 422 5929.'
+    }[l.status] || '';
+    renderLayers(); renderPresets();
+  }
+  function openLicence(note) {
+    $('#licBox').classList.remove('hide');
+    if (note) show('#licMsg', note, true); else $('#licMsg').classList.remove('show');
+    if (licence.name && !$('#licName').value) $('#licName').value = licence.name;
+  }
+  function closeLicence() { if (licence.registered) $('#licBox').classList.add('hide'); }
+  function setLicence(l) { if (!l) return; licence = l; renderLicence(); if (!l.registered) openLicence(); }
+  $('#planBadge').onclick = () => openLicence();
+  $('#licClose').onclick = closeLicence;
+  $('#licBuy').onclick = () => app.licence.buy().catch(() => {});
+  $('#licStart').onclick = async () => {
+    try { setLicence(await app.licence.register({ name: $('#licName').value, email: $('#licEmail').value, church: $('#licChurch').value })); show('#licMsg', 'Your free trial has started. Enjoy GAZ LED Studio!'); setTimeout(closeLicence, 1500); }
+    catch (e) { show('#licMsg', e.message, true); }
+  };
+  $('#licUnlockBtn').onclick = async () => {
+    try { setLicence(await app.licence.unlock($('#licCode').value)); $('#licCode').value = ''; show('#licMsg', 'Unlocked: ' + licence.plan + '. Thank you!'); }
+    catch (e) { show('#licMsg', e.message, true); }
+  };
+  $('#licCheck').onclick = async () => {
+    try { setLicence(await app.licence.check()); show('#licMsg', 'Checked with gazgoc.com.ng.'); }
+    catch (e) { show('#licMsg', 'Could not reach the website: ' + e.message, true); }
+  };
+  $('#licChange').onclick = () => { licence = Object.assign({}, licence, { registered: false }); $('#licEmail').value = ''; renderLicence(); };
+  if (app.onLicence) app.onLicence(setLicence);
+  // GazPresenter (its console or Engineer remote) changed the wall
+  if (app.onRemote) app.onRemote((m) => {
+    if (!m || !m.config) return;
+    const keepGaz = cfg && cfg.lyrics && cfg.lyrics.gaz;
+    cfg = LZ.normalizeConfig(m.config);
+    if (keepGaz) cfg.lyrics.gaz = keepGaz;
+    lastPreset = m.preset || '';
+    toPreview({ type: 'config', config: JSON.parse(JSON.stringify(cfg)) });
+    renderAll();
+  });
+
+  // ---------- render ----------
+  function renderAll() {
+    syncAll(document.querySelector('#tab-lyrics')); syncAll(document.querySelector('#tab-design')); syncAll(document.querySelector('#tab-setup'));
+    syncAll(document.querySelector('#tab-layers')); syncAll(document.querySelector('#tab-gaz'));
+    renderQuickZones(); renderLyrics(); renderZones(); renderDesign(); renderLayers(); renderPresets(); renderCamera(); renderDisplays(); sizePreview();
+  }
+
+  // ---------- start ----------
+  async function start() {
+    let st = {};
+    try { st = await app.getState(); } catch (e) { console.warn(e); }
+    cfg = LZ.normalizeConfig(st.config || null);
+    looks = st.looks || []; myPresets = st.presets || [];
+    displays = st.displays || []; outState = st.output || { open: false };
+    gazStatus = st.gazStatus || gazStatus; gazLive = st.gaz || null;
+    cfg.lyrics.gaz = gazLive ? Object.assign({}, gazLive) : Object.assign({}, cfg.lyrics.gaz, { on: false });
+    if (st.licence) licence = st.licence;
+    $('#about').textContent = 'GAZ LED Studio ' + (st.version || '') + ' · Gaz Group of Companies · gazgoc.com.ng';
+    bindAll(document);
+    buildLayers(); renderLayouts(); setupDesign(); buildWalls(); buildZoneCards(); buildZoneButtons(); buildCats(); renderLooks();
+    screensChanged(displays, true);
+    $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); toPreview({ type: 'output', open: !!outState.open }); };
+    $('#preview').src = 'wall.html?preview=1' + (st.weak ? '&weak=' + encodeURIComponent(st.weak) : '');
+    if (st.weak === 'lite' && !st.gpuNote) $('#gpuNote').textContent = 'This computer is drawing without a graphics card, so the app uses its lightest setting. Untick only if the app freezes or the screen flickers.';
+    $('#gpuOn').checked = st.gpu !== false;
+    if (st.gpuNote) show('#outMsg', st.gpuNote, true);
+    $('#gpuOn').onchange = () => app.setGpu($('#gpuOn').checked).then(() => show('#outMsg', 'Close and open GAZ LED Studio for this to take effect.')).catch((e) => show('#outMsg', e.message, true));
+    renderAll(); openBgEditor(); openTplEditor(); Gaz.render();
+    renderLicence(); if (!licence.registered) openLicence();
+    scanCameras(false);
+  }
+  start();
+  window.LedControl = { getConfig: () => cfg, usePreset, goLive, Gaz };
+})();
+</script>
+</body>
+</html>
