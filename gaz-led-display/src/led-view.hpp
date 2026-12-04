@@ -43,6 +43,7 @@ protected:
 private:
 	static void Draw(void *param, uint32_t cx, uint32_t cy);
 	obs_display_t *display = nullptr;
+	bool hookedWindow = false;
 };
 
 /* The LED Wall box that sits beside OBS's Preview and Program: a title row

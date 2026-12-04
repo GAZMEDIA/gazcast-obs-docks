@@ -32,6 +32,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
 
@@ -81,6 +82,17 @@ LedView::LedView(QWidget *parent, Qt::WindowFlags flags) : QWidget(parent, flags
 	setAttribute(Qt::WA_NativeWindow);
 	setMinimumSize(160, 90);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+	/* A window of its own (the LED output) may never get a paint event
+	 * once it is on screen, so its display was never made and it stayed
+	 * blank. Keep trying while it is visible and has none. */
+	auto *retry = new QTimer(this);
+	retry->setInterval(250);
+	connect(retry, &QTimer::timeout, this, [this]() {
+		if (!display && isVisible())
+			CreateDisplay();
+	});
+	retry->start();
 }
 
 LedView::~LedView()
@@ -130,6 +142,21 @@ void LedView::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
 	CreateDisplay();
+	if (windowHandle() && !hookedWindow) {
+		hookedWindow = true;
+		/* make the display as soon as the window is really on screen */
+		connect(windowHandle(), &QWindow::visibleChanged, this, [this](bool visible) {
+			if (visible)
+				CreateDisplay();
+		});
+		connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *) {
+			CreateDisplay();
+			if (display) {
+				QSize sz = PixelSize();
+				obs_display_resize(display, (uint32_t)sz.width(), (uint32_t)sz.height());
+			}
+		});
+	}
 }
 
 /* The native window under this widget can be replaced (moving a window to
