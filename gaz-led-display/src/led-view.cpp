@@ -28,6 +28,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
+#include <QMetaObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
@@ -129,6 +130,20 @@ void LedView::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
 	CreateDisplay();
+}
+
+/* The native window under this widget can be replaced (moving a window to
+ * another screen, going full screen, a DPI change). The display drew into
+ * the old one, so the LED output stayed blank: make it again. */
+bool LedView::event(QEvent *event)
+{
+	if (event->type() == QEvent::WinIdChange || event->type() == QEvent::ScreenChangeInternal) {
+		DestroyDisplay();
+		const bool r = QWidget::event(event);
+		QMetaObject::invokeMethod(this, [this]() { CreateDisplay(); }, Qt::QueuedConnection);
+		return r;
+	}
+	return QWidget::event(event);
 }
 
 void LedView::resizeEvent(QResizeEvent *event)
@@ -316,10 +331,13 @@ bool OpenProjector(int monitor)
 		QScreen *screen = screens[monitor];
 		p->setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 		p->setCursor(Qt::BlankCursor);
-		p->setGeometry(screen->geometry());
-		p->show();
+		/* pick the screen before the window first shows: moving a shown
+		 * window to another screen gives it a new native window, and the
+		 * output kept drawing into the old one (a blank LED screen) */
+		p->winId();
 		if (p->windowHandle())
 			p->windowHandle()->setScreen(screen);
+		p->setGeometry(screen->geometry());
 		p->showFullScreen();
 	} else {
 		uint32_t w, h;
