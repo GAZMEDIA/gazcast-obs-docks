@@ -289,6 +289,60 @@ void RepairLayerUrls()
 		obs_log(LOG_INFO, "pointed %d LED layer(s) at http://127.0.0.1:%d", ctx.fixed, port);
 }
 
+/* ---------- the wall's two layers, made here so the output is never empty ---------- */
+
+/* The LED Wall scene starts empty. Until now its two browser layers were
+ * added by the control panel; if the panel never connected, or the scene
+ * already existed, the LED output stayed blank. Make them here. */
+void EnsureLayers()
+{
+	const int port = led::ServerPort();
+	obs_scene_t *scene = led::Scene();
+	if (!port || !scene)
+		return;
+	uint32_t w = 1920, h = 1080;
+	led::CanvasSize(w, h);
+	const QString token = QString::fromStdString(led::ConfigToken());
+	const struct {
+		const char *name;
+		const char *layer;
+	} layers[2] = {{"LED Zones · Background", "bg"}, {"LED Zones · Frames", "fg"}};
+
+	for (const auto &l : layers) {
+		if (obs_scene_find_source(scene, l.name))
+			continue;
+		const QString url = QStringLiteral("http://127.0.0.1:%1/display.html?layer=%2&token=%3")
+					    .arg(port)
+					    .arg(QString::fromUtf8(l.layer))
+					    .arg(QString::fromUtf8(QUrl::toPercentEncoding(token)));
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_bool(settings, "is_local_file", false);
+		obs_data_set_string(settings, "url", url.toUtf8().constData());
+		obs_data_set_int(settings, "width", w);
+		obs_data_set_int(settings, "height", h);
+		obs_data_set_bool(settings, "fps_custom", true);
+		obs_data_set_int(settings, "fps", 30);
+		obs_data_set_bool(settings, "reroute_audio", false);
+		obs_data_set_bool(settings, "shutdown", false);
+		obs_data_set_bool(settings, "restart_when_active", false);
+		obs_data_set_string(settings, "css", "");
+
+		obs_source_t *source = obs_get_source_by_name(l.name); /* from an earlier install */
+		if (source)
+			obs_source_update(source, settings);
+		else
+			source = obs_source_create("browser_source", l.name, settings, nullptr);
+		obs_data_release(settings);
+		if (!source)
+			continue;
+		obs_sceneitem_t *item = obs_scene_add(scene, source);
+		if (item)
+			obs_sceneitem_set_locked(item, true);
+		obs_source_release(source);
+		obs_log(LOG_INFO, "added the '%s' layer to the LED wall", l.name);
+	}
+}
+
 /* ---------- start and stop ---------- */
 
 void Shutdown()
@@ -334,6 +388,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 		g_loaded = true;
 		led::CanvasAttach();
 		RepairLayerUrls();
+		EnsureLayers();
 		CreatePanel();
 		led::ApiConnectSignals();
 		led::FeedRefreshPreview();
@@ -348,6 +403,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 		if (g_loaded) {
 			led::CanvasAttach();
 			RepairLayerUrls();
+			EnsureLayers();
 			led::ServerBroadcast("GazCanvasChanged", QJsonObject());
 			UpdatePanel();
 		}

@@ -822,7 +822,10 @@
       lastObsSig = ''; changed({ now: true }); renderLooks();
       // first run: make the LED Wall scene without being asked
       const have = (await obs.call('GetSceneList').catch(() => ({ scenes: [] }))).scenes || [];
-      if (!have.some((s) => s.sceneName === cfg.sceneName)) buildScene().then(() => show('#buildMsg', 'LED scene "' + cfg.sceneName + '" was made for you. Now send it to the LED monitor (step 4).')).catch(() => {});
+      // also when the scene is there but its two layers are missing (an empty LED Wall shows nothing)
+      const items = have.some((s) => s.sceneName === cfg.sceneName) ? ((await obs.call('GetSceneItemList', { sceneName: cfg.sceneName }).catch(() => ({}))).sceneItems || []) : [];
+      const hasLayers = Object.values(LAYER_NAMES).every((n) => items.some((i) => i.sourceName === n));
+      if (!hasLayers) buildScene().then(() => show('#buildMsg', 'LED scene "' + cfg.sceneName + '" was made for you. Now send it to the LED monitor (step 4).')).catch(() => {});
     } catch (e) {
       setConnUi(false, PLUGIN ? 'Not connected: ' + e.message + ' (trying again)' : 'Not connected');
       if (manual) show('#connMsg', e.message + (PLUGIN ? '\nIf this stays, close OBS fully and open it again.' : '\nCheck that OBS is open and the WebSocket server is enabled.'), true);

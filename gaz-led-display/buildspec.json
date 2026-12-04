@@ -38,7 +38,7 @@
     },
     "name": "gaz-led-display",
     "displayName": "GAZ LED Display",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "author": "GAZ Media",
     "website": "https://github.com/GAZMEDIA/gazcast-obs-docks",
     "email": "me@example.com"
