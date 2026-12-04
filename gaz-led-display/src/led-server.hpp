@@ -22,7 +22,9 @@ the Free Software Foundation; either version 2 of the License, or
  *
  *   GET  /control.html, /display.html, …  the pages in data/web
  *   GET  /api/hello?token=…              { app, version }
- *   GET  /api/events?token=…             server-sent events { eventType, eventData }
+ *   GET  /api/poll?since=N&token=…       { seq, events: [{ eventType, eventData }], reset? }
+ *   GET  /api/media?path=…&token=…       a picture or video on this PC (Range supported)
+ *   GET  /api/events?token=…             server-sent events (kept for old pages; holds a connection)
  *   POST /api/call   X-Gaz-Token: …      { requestType, requestData } → { ok, responseData | error }
  *
  * Every /api/ request needs the token from config.json, and the Host header

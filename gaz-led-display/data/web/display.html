@@ -330,7 +330,9 @@
   function connectLoop() {
     const client = LZ.pluginInfo() ? new LZ.PluginClient() : new LZ.ObsClient({ host: q.get('host') || '127.0.0.1', port: +(q.get('port') || 4455), password: q.get('pw') || '', eventSubscriptions: 1 });
     client.on('CustomEvent', (d) => { if (d && d.app === LZ.APP && d.type === 'config') setConfig(d.config, 'ws'); });
-    client.on('close', () => setTimeout(connectLoop, 3000));
+    client.on('close', () => { status('GAZ LED Display: lost OBS, reconnecting…'); setTimeout(connectLoop, 3000); });
+    const reload = () => client.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT }).then((r) => { if (r && r.slotValue) setConfig(r.slotValue, 'persist'); }).catch(() => {});
+    client.on('resync', reload);
     client.connect().then(() => {
       status('');
       beat(client);

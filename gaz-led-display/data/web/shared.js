@@ -178,7 +178,16 @@
   function toUrl(p) {
     if (!p) return '';
     p = String(p).trim().replace(/^"(.*)"$/, '$1');
-    if (/^(https?:|file:|data:|blob:)/i.test(p)) return p;
+    if (/^(https?:|data:|blob:)/i.test(p)) return p;
+    // pages served by the plugin (http://) may not open file:/// links: the plugin hands the file over
+    const pi = pluginInfo();
+    if (pi) {
+      let path = '';
+      if (/^file:/i.test(p)) { try { path = decodeURIComponent(new URL(p).pathname).replace(/^\/([a-zA-Z]:)/, '$1'); } catch (e) {} }
+      else if (/^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\') || p.startsWith('/')) path = p;
+      if (path) return pi.base + '/api/media?token=' + encodeURIComponent(pi.token) + '&path=' + encodeURIComponent(path);
+    }
+    if (/^file:/i.test(p)) return p;
     if (/^[a-zA-Z]:[\\/]/.test(p)) return 'file:///' + encodeURI(p.replace(/\\/g, '/'));
     if (p.startsWith('\\\\')) return 'file:' + encodeURI(p.replace(/\\/g, '/'));
     if (p.startsWith('/')) return 'file://' + encodeURI(p);
@@ -298,41 +307,63 @@
       return token ? { base: location.origin, token } : null;
     } catch (e) { return null; }
   }
+  // Waits at most ms for a request, so a busy or missing OBS never leaves a page hanging.
+  async function fetchWithin(url, opts, ms) {
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), ms) : 0;
+    try { return await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}, ac ? { signal: ac.signal } : {})); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'OBS took too long to answer' : 'GAZ LED Display is not running in OBS'); }
+    finally { if (t) clearTimeout(t); }
+  }
+  // Pages ask the plugin for news a few times a second instead of keeping a
+  // connection open: OBS's browser sources and docks share 6 connections to
+  // the plugin, and open streams used them all up.
   class PluginClient {
     constructor(opts) {
       const info = pluginInfo() || {};
       this.base = (opts && opts.base) || info.base; this.token = (opts && opts.token) || info.token;
-      this.handlers = {}; this.connected = false; this.es = null; this.plugin = true;
+      this.handlers = {}; this.connected = false; this.plugin = true;
+      this.every = (opts && opts.every) || 400; this.seq = 0; this.misses = 0; this.timer = 0;
     }
     on(ev, cb) { (this.handlers[ev] = this.handlers[ev] || []).push(cb); }
     emit(ev, data) { (this.handlers[ev] || []).forEach((cb) => { try { cb(data); } catch (e) { console.error(e); } }); }
     async connect() {
-      let r;
-      try { r = await fetch(this.base + '/api/hello?token=' + encodeURIComponent(this.token), { cache: 'no-store' }); }
-      catch (e) { throw new Error('GAZ LED Display is not running in OBS'); }
+      const r = await fetchWithin(this.base + '/api/hello?token=' + encodeURIComponent(this.token), {}, 5000);
       if (!r.ok) throw new Error('GAZ LED Display refused the connection (' + r.status + ')');
       this.info = await r.json();
-      await new Promise((resolve, reject) => {
-        const es = this.es = new EventSource(this.base + '/api/events?token=' + encodeURIComponent(this.token));
-        let open = false;
-        es.onopen = () => { open = true; this.connected = true; resolve(); };
-        es.onmessage = (m) => { let d; try { d = JSON.parse(m.data); } catch (e) { return; } if (d && d.eventType) this.emit(d.eventType, d.eventData || {}); };
-        es.onerror = () => {
-          if (!open) { es.close(); return reject(new Error('GAZ LED Display is not answering')); }
-          if (this.connected) { this.connected = false; es.close(); this.emit('close', {}); }
-        };
-      });
+      this.seq = +this.info.seq || 0; this.misses = 0; this.connected = true;
+      this.schedule();
       this.emit('open');
       return this;
     }
+    schedule() { clearTimeout(this.timer); if (this.connected) this.timer = setTimeout(() => this.poll(), document.hidden ? this.every * 4 : this.every); }
+    async poll() {
+      if (!this.connected) return;
+      try {
+        const r = await fetchWithin(this.base + '/api/poll?since=' + this.seq + '&token=' + encodeURIComponent(this.token), {}, 6000);
+        if (!r.ok) throw new Error('poll ' + r.status);
+        const j = await r.json();
+        this.misses = 0;
+        if (j.reset) { this.seq = +j.seq || 0; this.emit('resync', {}); }
+        else {
+          for (const ev of j.events || []) if (ev && ev.eventType) this.emit(ev.eventType, ev.eventData || {});
+          this.seq = Math.max(this.seq, +j.seq || 0);
+        }
+      } catch (e) {
+        // three misses in a row: OBS closed or the plugin stopped; the page reconnects
+        if (++this.misses >= 3 && this.connected) { this.connected = false; clearTimeout(this.timer); this.emit('close', {}); return; }
+      }
+      this.schedule();
+    }
     async call(requestType, requestData) {
       if (!this.connected) throw new Error('Not connected to GAZ LED Display');
-      const r = await fetch(this.base + '/api/call', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gaz-Token': this.token }, body: JSON.stringify({ requestType, requestData: requestData || {} }) });
+      const body = JSON.stringify({ requestType, requestData: requestData || {} });
+      const r = await fetchWithin(this.base + '/api/call', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gaz-Token': this.token }, body }, 15000);
       const j = await r.json().catch(() => ({ ok: false, error: 'Bad answer (' + r.status + ')' }));
-      if (!j.ok) throw new Error(requestType + ': ' + (j.error || 'failed'));
+      if (!j.ok) throw new Error(j.error || 'Request failed');
       return j.responseData || {};
     }
-    close() { this.connected = false; try { this.es && this.es.close(); } catch (e) {} }
+    close() { this.connected = false; clearTimeout(this.timer); }
   }
 
   // ---------- Lyrics ----------

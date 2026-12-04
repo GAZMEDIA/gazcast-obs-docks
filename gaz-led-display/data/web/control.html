@@ -548,7 +548,7 @@
         note = 'Looking on ' + net + '.x…'; render();
         const hosts = []; for (let i = 1; i < 255; i++) hosts.push(net + '.' + i);
         const hits = []; let at = 0;
-        await Promise.all(Array.from({ length: 48 }, async () => { while (at < hosts.length && !hits.length) { const g = await hello(hosts[at++], 1200); if (g) hits.push(g); } }));
+        await Promise.all(Array.from({ length: 16 }, async () => { while (at < hosts.length && !hits.length) { const g = await hello(hosts[at++], 1200); if (g) hits.push(g); } }));
         if (hits.length) return hits.find((g) => g.id && g.id === mem.id) || hits[0];
       }
       return null;
@@ -824,8 +824,8 @@
       const have = (await obs.call('GetSceneList').catch(() => ({ scenes: [] }))).scenes || [];
       if (!have.some((s) => s.sceneName === cfg.sceneName)) buildScene().then(() => show('#buildMsg', 'LED scene "' + cfg.sceneName + '" was made for you. Now send it to the LED monitor (step 4).')).catch(() => {});
     } catch (e) {
-      setConnUi(false, 'Not connected');
-      if (manual) show('#connMsg', e.message + '\nCheck that OBS is open and the WebSocket server is enabled.', true);
+      setConnUi(false, PLUGIN ? 'Not connected: ' + e.message + ' (trying again)' : 'Not connected');
+      if (manual) show('#connMsg', e.message + (PLUGIN ? '\nIf this stays, close OBS fully and open it again.' : '\nCheck that OBS is open and the WebSocket server is enabled.'), true);
       else retryT = setTimeout(connect, 5000);
     }
   }
