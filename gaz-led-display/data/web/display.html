@@ -34,6 +34,8 @@
                  background: repeating-linear-gradient(45deg, rgba(0,0,0,.55) 0 18px, rgba(20,40,30,.55) 18px 36px); }
   .sweep { animation: sweep calc(9s / var(--speed)) linear infinite; }
   .sweep.b { animation-delay: calc(-4.5s / var(--speed)); }
+  /* no graphics card: the moving glow is blurred again on every frame, so it goes */
+  body.lite .sweep { filter: none; }
   @keyframes sweep { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
   .shine { animation: shine calc(7s / var(--speed)) ease-in-out infinite; }
   @keyframes shine { 0% { transform: translateX(-60%); } 55%,100% { transform: translateX(160%); } }
@@ -76,6 +78,17 @@
   try { const s = localStorage.getItem(LZ.SLOT); if (s) cfg = LZ.normalizeConfig(JSON.parse(s)); } catch (e) {}
   if (q.get('config')) { try { cfg = LZ.normalizeConfig(JSON.parse(q.get('config'))); } catch (e) {} }
 
+  // how hard the wall works: smaller, slower animated backgrounds on laptops and PCs without a graphics card
+  const weak = q.get('weak') || LZ.detectWeak();
+  let RES = 1;   // canvas pixels per wall pixel
+  function applyPerf() {
+    const mode = LZ.perfMode(cfg, weak);
+    const P = LZ.PERF[mode][PREVIEW ? 'preview' : 'output'];
+    document.body.classList.toggle('lite', mode === 'lite');
+    window.LedBackgrounds.setFps(P.fps);
+    RES = P.scale;
+  }
+
   const showBg = LAYER !== 'fg', showFg = LAYER !== 'bg';
   document.getElementById('bgwrap').style.display = showBg ? '' : 'none';
   panelsEl.style.display = showBg ? '' : 'none';
@@ -106,7 +119,7 @@
   const bgRenderer = new window.LedBackgrounds.Renderer(canvas);
   function applyBackground() {
     const th = cfg.theme;
-    canvas.width = +cfg.canvas.w; canvas.height = +cfg.canvas.h;
+    canvas.width = Math.max(16, Math.round(+cfg.canvas.w * RES)); canvas.height = Math.max(9, Math.round(+cfg.canvas.h * RES));
     const isFile = th.background === '_video' || th.background === '_image';
     bgRenderer.set(isFile ? 'solid' : th.background, th, th.bgParams, cfg.customTemplates);
     canvas.style.opacity = isFile ? 1 : th.bgIntensity / 100;
@@ -157,7 +170,7 @@
         return '<video class="fill" src="' + esc(LZ.toUrl(z.video)) + '" autoplay loop muted playsinline style="object-fit:' + of + '"></video>';
       }
       case 'template':
-        return '<canvas class="fill tpl" width="' + Math.round(r.w) + '" height="' + Math.round(r.h) + '"></canvas>';
+        return '<canvas class="fill tpl" width="' + Math.max(8, Math.round(r.w * RES)) + '" height="' + Math.max(8, Math.round(r.h * RES)) + '"></canvas>';
       case 'lyrics': {
         const L = cfg.lyrics, lines = LZ.lyricsFor(cfg, key);
         const px = Math.max(10, Math.min(r.w * 0.085, r.h * 0.1) * (L.size / 100));
@@ -197,7 +210,7 @@
       Object.assign(c.style, { left: ins + 'px', top: ins + 'px', width: r.inner.w + 'px', height: r.inner.h + 'px', borderRadius: r.innerRadius + 'px' });
       const extra = z.mode === 'lyrics' ? [cfg.lyrics.font, cfg.lyrics.size, cfg.lyrics.color, cfg.lyrics.highlight, cfg.lyrics.uppercase, cfg.lyrics.align, cfg.lyrics.box, cfg.lyrics.boxColor, cfg.lyrics.boxOpacity, cfg.lyrics.shadow, cfg.lyrics.fade, LZ.lyricsFor(cfg, key)]
         : z.mode === 'template' ? [cfg.customTemplates[z.template], th.edge1, th.edge2, th.base, th.base2] : [];
-      const sig = JSON.stringify([z, r.inner.w, r.inner.h, th.mode, th.accent, th.text, th.font, th.glow, PREVIEW, extra]);
+      const sig = JSON.stringify([z, r.inner.w, r.inner.h, th.mode, th.accent, th.text, th.font, th.glow, PREVIEW, RES, extra]);
       if (zoneSig[key] !== sig) {
         zoneSig[key] = sig;
         if (zoneRenderers[key]) { zoneRenderers[key].stop(); delete zoneRenderers[key]; }
@@ -281,16 +294,25 @@
     document.body.style.background = showBg ? cfg.theme.base : 'transparent';
     fit();
     const zones = LZ.computeZones(cfg);
-    const bgSig = JSON.stringify([cfg.canvas, cfg.theme, cfg.customTemplates[cfg.theme.background]]);
+    applyPerf();
+    const bgSig = JSON.stringify([cfg.canvas, cfg.theme, cfg.customTemplates[cfg.theme.background], RES]);
     if (showBg && bgSig !== lastBgSig) { lastBgSig = bgSig; applyBackground(); }
     if (showBg) renderPanels(zones);
     if (showFg) renderFrames(zones);
+    // a background that is a video or picture needs no animation loop
+    if (showBg && !['_video', '_image'].includes(cfg.theme.background)) bgRenderer.start(); else bgRenderer.stop();
   }
 
   function setConfig(c, from) {
     cfg = LZ.normalizeConfig(c);
     try { localStorage.setItem(LZ.SLOT, JSON.stringify(cfg)); } catch (e) {}
-    render();
+    safeRender();
+  }
+  // one bad setting must never leave the wall blank: try again from the last good one
+  let goodCfg = cfg;
+  function safeRender() {
+    try { render(); goodCfg = cfg; }
+    catch (e) { console.error(e); if (cfg !== goodCfg) { cfg = goodCfg; try { render(); } catch (x) {} } }
   }
 
   // ---------- receiving updates ----------
@@ -311,14 +333,24 @@
     client.on('close', () => setTimeout(connectLoop, 3000));
     client.connect().then(() => {
       status('');
+      beat(client);
       return client.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT });
     }).then((r) => { if (r && r.slotValue) setConfig(r.slotValue, 'persist'); })
       .catch((e) => { status('GAZ LED Display: ' + e.message); if (!client.connected) setTimeout(connectLoop, 3000); });
   }
   if (wantWs) connectLoop();
 
-  render();
-  if (showBg) bgRenderer.start();
+  // tell the plugin this layer is alive; if it stops answering, the plugin reloads it
+  let beatClient = null, beatTimer = 0;
+  function beat(client) {
+    if (!client.plugin || PREVIEW) return;
+    beatClient = client;
+    if (beatTimer) return;
+    const send = () => { if (beatClient && beatClient.connected) beatClient.call('GazHeartbeat', { layer: LAYER }).catch(() => {}); };
+    send(); beatTimer = setInterval(send, 5000);
+  }
+
+  safeRender();
   window.LedDisplay = { setConfig, getConfig: () => cfg };
 })();
 </script>

@@ -47,6 +47,8 @@ target_sources(
     src/led-server.hpp
     src/led-api.cpp
     src/led-api.hpp
+    src/led-watchdog.cpp
+    src/led-watchdog.hpp
     src/led-workspace.cpp
     src/led-workspace.hpp
     src/obs-browser/browser-panel.hpp

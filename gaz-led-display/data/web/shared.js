@@ -102,6 +102,7 @@
         gaz: { on: false, name: '', title: '', text: '', reference: '', blank: false, index: -1, count: 0 }
       },
       ndi: { outputName: 'LED Wall' },
+      output: { perf: 'auto' },   // auto | smooth (laptops) | lite (no graphics card) | quality
       zones: {
         left: Object.assign(defaultZone('logo'), { title: '' }),
         center: Object.assign(defaultZone('title'), { title: 'WELCOME', subtitle: 'Live event' }),
@@ -389,7 +390,47 @@
     return cfg;
   }
 
+  // How hard the wall works. scale: canvas pixels per wall pixel; fps: animation frames a second.
+  // Only the animated backgrounds and templates get lighter: videos, lyrics, camera and text stay sharp.
+  const PERF = {
+    quality: { output: { scale: 1, fps: 30 }, preview: { scale: 0.4, fps: 15 } },
+    smooth:  { output: { scale: 0.5, fps: 20 }, preview: { scale: 0.25, fps: 8 } },
+    lite:    { output: { scale: 0.35, fps: 15 }, preview: { scale: 0.2, fps: 5 } }   // no graphics card
+  };
+  // weak: '' (strong PC), 'smooth' (laptop, older PC) or 'lite' (no graphics card)
+  function perfMode(cfg, weak) {
+    const m = cfg && cfg.output && cfg.output.perf;
+    if (m === 'smooth' || m === 'quality' || m === 'lite') return m;
+    return weak === 'lite' ? 'lite' : weak ? 'smooth' : 'quality';
+  }
+  // What this computer can do, from inside the page. OBS draws its browser
+  // sources in software when there is no graphics card or when "Browser Source
+  // Hardware Acceleration" is off; WebGL then reports a software renderer.
+  let weakCache = null;
+  function detectWeak() {
+    if (weakCache !== null) return weakCache;
+    let weak = '';
+    try {
+      const cv = document.createElement('canvas');
+      const gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+      if (!gl) weak = 'lite';
+      else {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+        if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) weak = 'lite';
+        const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      }
+    } catch (e) { weak = 'lite'; }
+    if (!weak) {
+      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 8;
+      const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 8;
+      if (cores <= 4 || mem < 8) weak = 'smooth';
+    }
+    return (weakCache = weak);
+  }
+
   global.LedZones = {
+    PERF, perfMode, detectWeak,
     MODES, LAYOUTS, applyLayout, songSlides, lyricsFor, fromGaz,
     APP, SLOT, PRESET_SLOT, PALETTE, THEMES,
     defaultConfig, defaultZone, normalizeConfig, deepMerge, computeZones, fitTransform, toUrl,

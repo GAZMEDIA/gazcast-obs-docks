@@ -13,6 +13,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include "led-config.hpp"
 #include "led-server.hpp"
 #include "led-view.hpp"
+#include "led-watchdog.hpp"
 #include "led-workspace.hpp"
 
 #include <obs-frontend-api.h>
@@ -689,6 +690,11 @@ const std::unordered_map<std::string, Handler> &Handlers()
 			 if (!SetWorkspace(U(S(d, "mode"))))
 				 Fail("Unknown workspace mode");
 			 return QJsonObject{{"mode", Q(Workspace().c_str())}};
+		 }},
+		{"GazHeartbeat",
+		 [](const QJsonObject &d) {
+			 WatchdogBeat(U(S(d, "layer")));
+			 return QJsonObject();
 		 }},
 		{"GazInfo",
 		 [](const QJsonObject &) {

@@ -247,6 +247,12 @@
     <div class="muted">Opens a fullscreen projector of the LED scene only. It keeps running whatever you put in Preview, Program or the stream.</div>
     <div class="row"><label>Monitor</label><select id="monSel" class="grow"></select><button id="monRefresh">↻</button></div>
     <div class="row"><button id="openOutput" class="primary">Send to monitor</button><button id="openWindow">Open in a window</button></div>
+    <div class="row"><label>Performance</label><select data-bind="output.perf" class="grow" id="perfSel">
+      <option value="auto">Automatic (lighter on laptops and PCs without a graphics card)</option>
+      <option value="smooth">Smooth: for laptops and older PCs</option>
+      <option value="lite">Lightest: computers without a graphics card</option>
+      <option value="quality">Best picture: for strong PCs</option></select></div>
+    <div class="muted" id="perfNote">Only the moving backgrounds get lighter. Videos, lyrics, camera and text stay sharp.</div>
     <div class="msg" id="outMsg"></div>
   </div>
   <div class="card"><h3>5. NDI <span class="sp"></span><span class="muted" id="ndiState"></span></h3>
@@ -724,13 +730,20 @@
     if (sig !== galleryDrawn) {
       galleryDrawn = sig;
       $('#gallery').innerHTML = list.map((t) => '<div class="tile" data-t="' + esc(t.id) + '"><canvas width="240" height="135"></canvas><span>' + esc(t.name) + '</span><em>' + esc(t.cat) + '</em></div>').join('');
-      $$('.tile').forEach((tile) => {
-        const cv = $('canvas', tile), r = new BG.Renderer(cv);
-        r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates);
-        for (let i = 0; i < 25; i++) r.frame(4 + i / 30);   // still frame
-        tile.onmouseenter = () => r.start(); tile.onmouseleave = () => r.stop();
+      const tiles = $$('.tile'), mine = galleryDrawn;
+      let at = 0;
+      const still = () => {   // one still frame per tile, a few at a time, so the panel never freezes
+        if (galleryDrawn !== mine) return;
+        const end = Math.min(tiles.length, at + 4);
+        for (; at < end; at++) { const t = tiles[at]; t._r.set(t.dataset.t, cfg.theme, {}, cfg.customTemplates); t._r.frame(4.8, true); }
+        if (at < tiles.length) setTimeout(still, 16);
+      };
+      tiles.forEach((tile) => {
+        const cv = $('canvas', tile), r = new BG.Renderer(cv); tile._r = r;
+        tile.onmouseenter = () => { r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates); r.start(); }; tile.onmouseleave = () => r.stop();
         tile.onclick = () => { selTpl = tile.dataset.t; markSel(); openTplEditor(); };
       });
+      setTimeout(still, 0);
     }
     markSel();
   }
@@ -1037,6 +1050,7 @@
   bindAll(document);
   renderLayouts(); setupDesign(); buildZoneCards(); buildCats(); renderLooks();
   $('#preview').src = 'display.html?layer=all&preview=1';
+  { const w = LZ.detectWeak(); if (w) $('#perfNote').textContent = (w === 'lite' ? 'OBS is drawing without a graphics card here, so Automatic uses the lightest setting.' : 'This looks like a laptop or older PC, so Automatic uses the smooth setting.') + ' Videos, lyrics, camera and text stay sharp.'; }
   $('#preview').onload = () => push();
   cfg.lyrics.gaz.on = false; // until GazPresenter answers again
   renderAll(); openBgEditor(); openTplEditor();

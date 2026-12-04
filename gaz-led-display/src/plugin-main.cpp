@@ -39,6 +39,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "led-config.hpp"
 #include "led-server.hpp"
 #include "led-view.hpp"
+#include "led-watchdog.hpp"
 #include "led-workspace.hpp"
 #include "obs-browser/browser-panel.hpp"
 
@@ -301,6 +302,7 @@ void Shutdown()
 	}
 	led::ConfigSave();
 
+	led::WatchdogStop();
 	led::CloseProjector();
 	led::ApiDisconnectSignals();
 	led::WorkspaceRemove();
@@ -333,6 +335,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 		led::ApiConnectSignals();
 		led::FeedRefreshPreview();
 		RestoreProjector();
+		led::WatchdogStart();
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
 		/* OBS is about to free every scene and canvas */
