@@ -294,7 +294,16 @@ handle("gpu:set", (on) => {
   saveStore(true)
   return true
 })
-handle("state:get", (e) => ({ weak: WEAK, gpu: !store.gpuOff, gpuNote, config: output && e && e.sender === output.webContents ? forPlan(store.config) : store.config, looks: store.looks, presets: store.presets, gaz: can("gazLive") ? gaz.live : null, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion(), licence: licState() }))
+// '' strong PC, 'smooth' laptop or older PC, 'lite' no graphics card (or it is turned off)
+function machineLevel() {
+  let soft = !!store.gpuOff
+  try {
+    const f = app.getGPUFeatureStatus()
+    soft = soft || /software|unavailable|disabled/.test(String(f.gpu_compositing || "")) || /software|unavailable|disabled/.test(String(f["2d_canvas"] || ""))
+  } catch {}
+  return soft ? "lite" : WEAK ? "smooth" : ""
+}
+handle("state:get", (e) => ({ weak: machineLevel(), gpu: !store.gpuOff, gpuNote, config: output && e && e.sender === output.webContents ? forPlan(store.config) : store.config, looks: store.looks, presets: store.presets, gaz: can("gazLive") ? gaz.live : null, gazStatus: gaz.status(), output: outputState(), displays: displays(), version: app.getVersion(), licence: licState() }))
 handle("config:set", (config) => {
   store.config = config
   saveStore()

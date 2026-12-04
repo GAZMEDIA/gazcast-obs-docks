@@ -423,8 +423,9 @@
       <option value="pixel">Pixel for pixel at X/Y (LED processors)</option>
       <option value="stretch">Stretch to fill the screen</option></select></div>
     <div class="row"><label>Performance</label><select data-bind="output.perf" class="grow" id="perfSel">
-      <option value="auto">Automatic (smooth on laptops)</option>
+      <option value="auto">Automatic (lighter on laptops and PCs without a graphics card)</option>
       <option value="smooth">Smooth: for laptops and older PCs</option>
+      <option value="lite">Lightest: computers without a graphics card</option>
       <option value="quality">Best picture: for strong PCs</option></select></div>
     <div class="row"><label><input type="checkbox" id="gpuOn"> Use the graphics card</label><span class="muted" id="gpuNote">Untick only if the app freezes or the screen flickers. Takes effect when the app opens again.</span></div>
     <div class="row" id="offsetRow"><label>Position X/Y</label>X <input type="number" data-bind="offset.x" data-type="num"> Y <input type="number" data-bind="offset.y" data-type="num"></div>
@@ -1337,7 +1338,8 @@
     buildLayers(); renderLayouts(); setupDesign(); buildWalls(); buildZoneCards(); buildZoneButtons(); buildCats(); renderLooks();
     screensChanged(displays, true);
     $('#preview').onload = () => { push(); toPreview({ type: 'gaz', gaz: gazLive }); toPreview({ type: 'output', open: !!outState.open }); };
-    $('#preview').src = 'wall.html?preview=1' + (st.weak ? '&weak=1' : '');
+    $('#preview').src = 'wall.html?preview=1' + (st.weak ? '&weak=' + encodeURIComponent(st.weak) : '');
+    if (st.weak === 'lite' && !st.gpuNote) $('#gpuNote').textContent = 'This computer is drawing without a graphics card, so the app uses its lightest setting. Untick only if the app freezes or the screen flickers.';
     $('#gpuOn').checked = st.gpu !== false;
     if (st.gpuNote) show('#outMsg', st.gpuNote, true);
     $('#gpuOn').onchange = () => app.setGpu($('#gpuOn').checked).then(() => show('#outMsg', 'Close and open GAZ LED Studio for this to take effect.')).catch((e) => show('#outMsg', e.message, true));

@@ -397,11 +397,14 @@
   // scale: canvas pixels per wall pixel; fps: animation frames a second.
   const PERF = {
     quality: { output: { scale: 1, fps: 30 }, preview: { scale: 0.4, fps: 15 } },
-    smooth:  { output: { scale: 0.5, fps: 20 }, preview: { scale: 0.25, fps: 8 } }
+    smooth:  { output: { scale: 0.5, fps: 20 }, preview: { scale: 0.25, fps: 8 } },
+    lite:    { output: { scale: 0.35, fps: 15 }, preview: { scale: 0.2, fps: 5 } }   // no graphics card
   };
+  // weak: '' (strong PC), 'smooth' (laptop, older PC) or 'lite' (no graphics card), from the app
   function perfMode(cfg, weak) {
     const m = cfg && cfg.output && cfg.output.perf;
-    return m === 'smooth' || m === 'quality' ? m : (weak ? 'smooth' : 'quality');
+    if (m === 'smooth' || m === 'quality' || m === 'lite') return m;
+    return weak === 'lite' ? 'lite' : weak ? 'smooth' : 'quality';
   }
 
   global.LedZones = {

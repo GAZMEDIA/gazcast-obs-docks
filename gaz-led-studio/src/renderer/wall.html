@@ -11,6 +11,8 @@
   #root { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
   .layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: opacity .45s ease; }
   .layer.off { opacity: 0 !important; }
+  /* no graphics card: the moving glow is blurred again on every frame, so it goes */
+  body.lite .sweep { filter: none; }
   #L-camera video { position: absolute; object-fit: cover; }
   #coverImg { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
   #L-announce { pointer-events: none; }
@@ -93,10 +95,12 @@
   let cfg = LZ.defaultConfig();
   let gazLive = null;
   // laptops and older PCs (from the app) and whether the LED output is open (preview only)
-  let weak = q.get('weak') === '1', outputOpen = false;
+  let weak = q.get('weak') || '', outputOpen = false;
   let RES = 1;   // canvas pixels per wall pixel
   function applyPerf() {
-    const P = LZ.PERF[LZ.perfMode(cfg, weak)][OUTPUT ? 'output' : 'preview'];
+    const mode = LZ.perfMode(cfg, weak);
+    const P = LZ.PERF[mode][OUTPUT ? 'output' : 'preview'];
+    document.body.classList.toggle('lite', mode === 'lite');
     window.LedBackgrounds.setFps(P.fps);
     RES = P.scale;
   }   // GazPresenter's live words, kept apart from the saved settings
@@ -442,7 +446,7 @@
   if (app) {
     app.onConfig((c) => setConfig(c));
     app.onGaz((g) => setGaz(g));
-    app.getState().then((s) => { if (s && s.weak) weak = true; if (s && s.config) cfg = LZ.normalizeConfig(s.config); if (s && s.gaz) gazLive = s.gaz; render(); });
+    app.getState().then((s) => { if (s && s.weak) weak = s.weak; if (s && s.config) cfg = LZ.normalizeConfig(s.config); if (s && s.gaz) gazLive = s.gaz; render(); });
   }
 
   render();
