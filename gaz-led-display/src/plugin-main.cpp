@@ -273,9 +273,12 @@ void RepairLayerUrls()
 				fixed.setPort(c->port);
 				fixed.setPath("/display.html");
 				fixed.setQuery(nq);
-				if (fixed != url) {
+				const bool fixedFps = obs_data_get_bool(settings, "fps_custom");
+				if (fixed != url || fixedFps) {
 					obs_data_t *upd = obs_data_create();
 					obs_data_set_string(upd, "url", fixed.toString(QUrl::FullyEncoded).toUtf8().constData());
+					/* earlier versions fixed the layers at 30 fps: follow OBS's frame rate instead */
+					obs_data_set_bool(upd, "fps_custom", false);
 					obs_source_update(source, upd);
 					obs_data_release(upd);
 					c->fixed++;
@@ -320,8 +323,8 @@ void EnsureLayers()
 		obs_data_set_string(settings, "url", url.toUtf8().constData());
 		obs_data_set_int(settings, "width", w);
 		obs_data_set_int(settings, "height", h);
-		obs_data_set_bool(settings, "fps_custom", true);
-		obs_data_set_int(settings, "fps", 30);
+		/* follow OBS's own frame rate: a fixed 30 made videos on the wall stutter next to Program */
+		obs_data_set_bool(settings, "fps_custom", false);
 		obs_data_set_bool(settings, "reroute_audio", false);
 		obs_data_set_bool(settings, "shutdown", false);
 		obs_data_set_bool(settings, "restart_when_active", false);

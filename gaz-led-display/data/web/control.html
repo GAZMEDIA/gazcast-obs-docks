@@ -892,7 +892,7 @@
     const { inputs } = await obs.call('GetInputList');
     for (const layer of ['bg', 'fg']) {
       const name = LAYER_NAMES[layer];
-      const settings = { is_local_file: false, url: layerUrl(layer), width: cfg.canvas.w, height: cfg.canvas.h, fps_custom: true, fps: 30, css: '', reroute_audio: false, shutdown: false, restart_when_active: false };
+      const settings = { is_local_file: false, url: layerUrl(layer), width: cfg.canvas.w, height: cfg.canvas.h, fps_custom: false, css: '', reroute_audio: false, shutdown: false, restart_when_active: false };
       if (inputs.some((i) => i.inputName === name)) await obs.call('SetInputSettings', { inputName: name, inputSettings: settings });
       else await obs.call('CreateInput', { sceneName: scene, inputName: name, inputKind: 'browser_source', inputSettings: settings });
       let id = await itemId(scene, name);
