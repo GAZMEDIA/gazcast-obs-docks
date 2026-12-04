@@ -1,0 +1,1066 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GAZ LED Display</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14171a; --card:#1d2125; --line:#2c3238; --text:#e6ece9; --mute:#8e9a95; --acc:#19ff9c; --acc2:#0bbf75; --warn:#ffb020; --bad:#ff4d4f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+  body { padding-bottom: 40px; }
+  header { position: sticky; top: 0; z-index: 5; background: #0e1012; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+  .brand { font-weight: 700; letter-spacing: .05em; color: var(--acc); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); flex: none; }
+  .dot.on { background: var(--acc); box-shadow: 0 0 6px var(--acc); }
+  .dot.wait { background: #e0a030; }
+  body.plugin .wsonly, body:not(.plugin) .pluginonly { display: none !important; }
+  .ws3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ws3 button.on { outline: 2px solid var(--acc); }
+  .gazline { align-items: center; gap: 8px; }
+  #connText { color: var(--mute); font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav { display: flex; overflow-x: auto; }
+  nav button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mute); padding: 8px 6px; font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button.active { color: var(--text); border-bottom-color: var(--acc); }
+  section.tab { display: none; padding: 8px; }
+  section.tab.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); display: flex; align-items: center; gap: 6px; }
+  .card h3 .sp { flex: 1; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+  .row > label { min-width: 92px; color: var(--mute); }
+  .row > .grow, .grow { flex: 1; min-width: 0; }
+  input, select, textarea, button { font: inherit; color: var(--text); }
+  input[type=text], input[type=number], input[type=password], select, textarea { background: #0f1214; border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; min-width: 0; }
+  input[type=number] { width: 80px; }
+  textarea { width: 100%; resize: vertical; }
+  input[type=range] { flex: 1; min-width: 80px; accent-color: var(--acc); }
+  input[type=checkbox] { accent-color: var(--acc); }
+  .val { width: 44px; text-align: right; color: var(--mute); font-variant-numeric: tabular-nums; }
+  button { background: #2a3036; border: 1px solid #3a4148; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: var(--acc2); }
+  button.primary { background: var(--acc2); border-color: var(--acc2); color: #001b0e; font-weight: 600; }
+  button.big { padding: 12px 10px; font-size: 15px; font-weight: 700; }
+  button.on { background: var(--acc); color: #001b0e; border-color: var(--acc); }
+  button.danger { border-color: #6b2b2b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .muted { color: var(--mute); font-size: 12px; }
+  .msg { padding: 6px 8px; border-radius: 5px; background: #102018; border: 1px solid #1f4a35; margin: 6px 0; display: none; white-space: pre-wrap; }
+  .msg.err { background: #2a1214; border-color: #5a2328; }
+  .msg.show { display: block; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+  .swatches span { width: 17px; height: 17px; border-radius: 3px; cursor: pointer; border: 1px solid rgba(255,255,255,.25); }
+  .swatches span:hover { transform: scale(1.15); }
+  .colorf { margin: 6px 0; }
+  .colorf .top { display: flex; align-items: center; gap: 6px; }
+  .colorf .top label { min-width: 92px; color: var(--mute); }
+  .colorf input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+  .colorf input[type=text] { width: 86px; }
+  .zonehead { display: flex; gap: 6px; align-items: center; }
+  .zonehead b { font-size: 14px; }
+  .modes { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .modes button { padding: 4px 7px; font-size: 12px; }
+  .layouts button { text-align: left; }
+  .slides { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; margin-top: 6px; }
+  .slide { text-align: left; padding: 6px 8px; white-space: pre-wrap; font-size: 12px; line-height: 1.3; }
+  .slide.live { background: #0d3b26; border-color: var(--acc); }
+  .slide i { color: var(--mute); font-style: normal; margin-right: 6px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .tile { position: relative; border: 2px solid transparent; border-radius: 6px; overflow: hidden; cursor: pointer; background: #000; }
+  .tile.sel { border-color: var(--acc); }
+  .tile canvas { display: block; width: 100%; aspect-ratio: 16/9; }
+  .tile span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; font-size: 11px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .tile em { position: absolute; top: 3px; right: 4px; font-size: 10px; font-style: normal; color: #ccc; background: rgba(0,0,0,.5); padding: 0 4px; border-radius: 3px; }
+  .editor canvas { width: 100%; aspect-ratio: 16/9; border-radius: 6px; display: block; background: #000; }
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .looks .look { display: flex; gap: 2px; }
+  .looks .look button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preview { width: 100%; aspect-ratio: 16/9; border: 1px solid var(--line); border-radius: 6px; background: #000; display: block; }
+  .kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; color: var(--mute); }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar"><span class="dot" id="dot"></span><span class="brand">GAZ LED DISPLAY</span><span id="connText">Not connected</span>
+    <button id="btnOutput" title="Send the LED wall full screen to the chosen monitor">▶ Output</button></div>
+  <nav id="nav">
+    <button data-tab="live" class="active">Live</button>
+    <button data-tab="lyrics">Lyrics</button>
+    <button data-tab="zones">Zones</button>
+    <button data-tab="design">Design</button>
+    <button data-tab="templates">Templates</button>
+    <button data-tab="setup">Setup</button>
+  </nav>
+</header>
+
+<!-- ================= LIVE ================= -->
+<section class="tab active" id="tab-live">
+  <div class="card"><h3>LED scenes <span class="sp"></span><button id="lookSave">+ Save current</button></h3>
+    <div class="looks" id="looks"></div>
+    <div class="muted" id="looksEmpty">Save the current wall as an LED scene (layout, colours, zone content) and switch back to it with one click. Your stream scenes are not touched.</div>
+  </div>
+  <div class="card"><h3>One-click layouts</h3><div class="grid2 layouts" id="layouts"></div></div>
+  <div class="card"><h3>Lyrics <span class="sp"></span><span class="muted" id="liveSong"></span></h3>
+    <div class="row gazline"><span class="dot" data-gazdot></span><span class="muted grow" data-gaztext>Looking for GazPresenter…</span></div>
+    <div class="grid3">
+      <button class="big" id="lyPrev2">◀ Prev</button>
+      <button class="big" id="lyBlank2">Blank</button>
+      <button class="big primary" id="lyNext2">Next ▶</button>
+    </div>
+    <div class="muted" style="margin-top:6px">Keys: <span class="kbd">→</span>/<span class="kbd">Space</span> next, <span class="kbd">←</span> previous, <span class="kbd">B</span> blank.</div>
+  </div>
+  <div class="card"><h3>Zones now</h3><div id="quickZones"></div></div>
+  <div class="card"><h3>Preview</h3><iframe id="preview" class="preview" title="Preview"></iframe>
+    <div class="muted">Preview of the design. Live OBS sources show as placeholders here.</div></div>
+</section>
+
+<!-- ================= LYRICS ================= -->
+<section class="tab" id="tab-lyrics">
+  <div class="card"><h3>GazPresenter</h3>
+    <div class="row gazline"><span class="dot" data-gazdot></span><span class="grow" data-gaztext>Looking for GazPresenter…</span><button id="gazFind">Find again</button></div>
+    <div class="row"><label>Lyrics from</label><select data-bind="lyrics.source" class="grow">
+      <option value="auto">GazPresenter when found, otherwise my songs</option>
+      <option value="gaz">GazPresenter only</option>
+      <option value="local">My songs only (below)</option></select></div>
+    <div class="row hide" id="gazCodeRow"><label>LED code</label><input type="text" id="gazCode" inputmode="numeric" maxlength="7" placeholder="123 456" class="grow"><button class="primary" id="gazPair">Pair</button></div>
+    <details class="muted"><summary>Not found? Type its address</summary>
+      <div class="row"><input type="text" id="gazHost" class="grow" placeholder="192.168.1.20"><button id="gazConnect">Connect</button></div></details>
+    <div class="msg" id="gazMsg"></div>
+    <div class="muted">LED Zones finds GazPresenter on this PC or anywhere on the same network by itself, shows its live lyrics, and Prev / Next / Blank control GazPresenter. Turn on Settings → Web outputs in GazPresenter.</div>
+  </div>
+  <div class="card"><h3>Songs <span class="sp"></span><button id="songNew">+ New</button><label class="muted"><input type="file" id="songImport" accept=".txt,text/plain" multiple class="hide"><button id="songImportBtn">Import .txt</button></label></h3>
+    <div class="row"><select id="songSel" class="grow"></select><button id="songDel" class="danger">Delete</button></div>
+    <div class="row"><label>Title</label><input type="text" id="songTitle" class="grow"></div>
+    <textarea id="songText" rows="8" placeholder="Paste lyrics here. Leave an empty line between slides."></textarea>
+    <div class="row"><label>Lines per slide</label><select data-bind="lyrics.linesPerSlide" data-type="num">
+      <option value="0">Split on empty lines</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></div>
+  </div>
+  <div class="card"><h3>Go live</h3>
+    <div class="grid3"><button class="big" id="lyPrev">◀ Prev</button><button class="big" id="lyBlank">Blank</button><button class="big primary" id="lyNext">Next ▶</button></div>
+    <div class="slides" id="slides"></div>
+  </div>
+  <div class="card"><h3>Lyrics style</h3>
+    <div class="row"><label>Font</label><select data-bind="lyrics.font" class="grow fontsel"></select></div>
+    <div class="row"><label>Size</label><input type="range" min="30" max="200" data-bind="lyrics.size" data-type="num"><span class="val"></span></div>
+    <div class="colorf" data-color="lyrics.color" data-label="Text colour"></div>
+    <div class="colorf" data-color="lyrics.highlight" data-label="First line colour" data-clear="1"></div>
+    <div class="row"><label>Align</label><select data-bind="lyrics.align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select></div>
+    <div class="row"><label>Both sides</label><select data-bind="lyrics.sideMode" class="grow"><option value="same">Same lines on left and right</option><option value="split">Split: left gets first half, right the rest</option></select></div>
+    <div class="row"><label><input type="checkbox" data-bind="lyrics.uppercase"> CAPITALS</label><label><input type="checkbox" data-bind="lyrics.shadow"> Shadow</label><label><input type="checkbox" data-bind="lyrics.fade"> Fade in</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="lyrics.box"> Text box</label><input type="range" min="0" max="100" data-bind="lyrics.boxOpacity" data-type="num"><span class="val"></span></div>
+    <div class="colorf" data-color="lyrics.boxColor" data-label="Box colour"></div>
+  </div>
+</section>
+
+<!-- ================= ZONES ================= -->
+<section class="tab" id="tab-zones"><div id="zoneCards"></div></section>
+
+<!-- ================= DESIGN ================= -->
+<section class="tab" id="tab-design">
+  <div class="card"><h3>Theme</h3>
+    <div class="row"><label>Preset</label><select id="themeSel" class="grow"></select></div>
+    <div class="row"><label>Look</label><select data-bind="theme.mode" class="grow"><option value="dark">Dark background</option><option value="light">Light background</option></select></div>
+    <div class="row"><label>Font</label><select data-bind="theme.font" class="grow fontsel"></select></div>
+  </div>
+  <div class="card"><h3>Edge colours</h3>
+    <div class="colorf" data-color="theme.edge1" data-label="Edge colour 1"></div>
+    <div class="colorf" data-color="theme.edge2" data-label="Edge colour 2"></div>
+    <div class="colorf" data-color="theme.accent" data-label="Glow / accent"></div>
+  </div>
+  <div class="card"><h3>Background colours</h3>
+    <div class="colorf" data-color="theme.base" data-label="Background"></div>
+    <div class="colorf" data-color="theme.base2" data-label="Background 2"></div>
+    <div class="colorf" data-color="theme.panel" data-label="Panel fill"></div>
+    <div class="colorf" data-color="theme.text" data-label="Text"></div>
+  </div>
+  <div class="card"><h3>Borders and layout</h3>
+    <div class="row"><label>Border thickness</label><input type="range" min="0" max="40" data-bind="layout.border" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Corner radius</label><input type="range" min="0" max="120" data-bind="layout.radius" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Glow</label><input type="range" min="0" max="200" data-bind="theme.glow" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Side width %</label><input type="range" min="10" max="40" data-bind="layout.side" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Gap</label><input type="range" min="0" max="120" data-bind="layout.gap" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Outer margin</label><input type="range" min="0" max="120" data-bind="layout.padding" data-type="num"><span class="val"></span></div>
+    <div class="row"><label>Content inset</label><input type="range" min="0" max="80" data-bind="layout.inset" data-type="num"><span class="val"></span></div>
+  </div>
+  <div class="card"><h3>Animation</h3>
+    <div class="row"><label>Speed</label><input type="range" min="0" max="300" data-bind="theme.speed" data-type="num"><span class="val"></span></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.sweep"> Light running round frames</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.shine"> Shine across panels</label></div>
+    <div class="row"><label><input type="checkbox" data-bind="theme.corners"> Geometric accents</label></div>
+  </div>
+  <div class="card"><h3>Wall background</h3>
+    <div class="row"><label>Template</label><select id="bgSel" class="grow"></select></div>
+    <div class="row bgfile" data-for="_video"><label>Video file</label><input type="text" data-bind="theme.bgVideo" class="grow" placeholder="C:\Videos\loop.mp4"></div>
+    <div class="row bgfile" data-for="_image"><label>Image file</label><input type="text" data-bind="theme.bgImage" class="grow" placeholder="C:\Images\bg.jpg"><button class="browse" data-target="theme.bgImage">Browse</button></div>
+    <div class="row"><label>Brightness</label><input type="range" min="0" max="100" data-bind="theme.bgIntensity" data-type="num"><span class="val"></span></div>
+    <div class="editor" id="bgEditor"></div>
+  </div>
+</section>
+
+<!-- ================= TEMPLATES ================= -->
+<section class="tab" id="tab-templates">
+  <div class="card"><h3>Video templates <span class="sp"></span><select id="tplCat"></select></h3>
+    <div class="muted" style="margin-bottom:6px">50 animated templates. They are drawn live, so they fit any wall size and take your colours. Pick one, then send it to the wall or a zone. Hover a tile to play it.</div>
+    <div class="row"><button id="tplToBg" class="primary">Wall background</button><button data-tplzone="left">Left</button><button data-tplzone="center">Centre</button><button data-tplzone="right">Right</button><button data-tplzone="all">All three</button></div>
+    <div class="gallery" id="gallery"></div>
+  </div>
+  <div class="card editor"><h3>Edit template <span class="sp"></span><span class="muted" id="tplEditName"></span></h3>
+    <div id="tplEditor"></div>
+    <div class="row"><input type="text" id="tplSaveName" class="grow" placeholder="Name for your version"><button id="tplSave">Save as my template</button></div>
+    <div class="row"><button id="tplDelete" class="danger hide">Delete my template</button></div>
+  </div>
+</section>
+
+<!-- ================= SETUP ================= -->
+<section class="tab" id="tab-setup">
+  <div class="card"><h3>1. Connect to OBS</h3>
+    <div class="muted pluginonly">GAZ LED Display is built into OBS, so it is connected already. Nothing to set up.</div>
+    <div class="muted wsonly">In OBS: Tools → WebSocket Server Settings → tick Enable, copy the password.</div>
+    <div class="row wsonly"><label>Host</label><input type="text" id="cHost" value="127.0.0.1" class="grow"><input type="number" id="cPort" value="4455"></div>
+    <div class="row wsonly"><label>Password</label><input type="password" id="cPass" class="grow"><button id="cConnect" class="primary">Connect</button></div>
+    <div class="msg" id="connMsg"></div>
+  </div>
+  <div class="card pluginonly"><h3>Workspace</h3>
+    <div class="muted">Like Studio Mode: choose what the OBS window shows. The LED output keeps running in every mode.</div>
+    <div class="ws3" id="wsModes"><button data-ws="studio-led">Studio + LED</button><button data-ws="led-only">LED only</button><button data-ws="studio-only">Studio only</button></div>
+  </div>
+  <div class="card"><h3>2. LED wall size</h3>
+    <div class="row"><label>Wall pixels</label><input type="number" data-bind="canvas.w" data-type="num"> × <input type="number" data-bind="canvas.h" data-type="num"></div>
+    <div class="row"><label>Quick sizes</label><select id="sizePreset" class="grow">
+      <option value="">Choose…</option><option>1920x1080</option><option>3840x1080</option><option>3840x2160</option><option>2560x1080</option>
+      <option>5760x1080</option><option>1536x640</option><option>2304x768</option><option>3072x768</option><option>1920x640</option></select></div>
+    <div class="row"><label>Position in output</label>X <input type="number" data-bind="offset.x" data-type="num"> Y <input type="number" data-bind="offset.y" data-type="num"></div>
+    <div class="muted" id="canvasInfo"></div>
+    <div class="row"><button id="readCanvas"><span class="wsonly">Read OBS output size</span><span class="pluginonly">Read LED canvas size</span></button><button id="setCanvas"><span class="wsonly">Make OBS output = wall size</span><span class="pluginonly">Make LED canvas = wall size</span></button></div>
+    <div class="muted pluginonly">The LED canvas is separate from your stream canvas (1920×1080 by default). Changing it never touches your stream or recording.</div>
+    <div class="muted wsonly">Only change the OBS output size if this PC is not also streaming at a different size. Otherwise keep the stream size and place the wall at X/Y; LED processors normally map the wall from the top-left.</div>
+  </div>
+  <div class="card"><h3>3. Build the LED scene</h3>
+    <div class="row"><label>Scene name</label><input type="text" data-bind="sceneName" class="grow"></div>
+    <button id="buildScene" class="primary">Build / repair LED scene</button>
+    <div class="msg" id="buildMsg"></div>
+  </div>
+  <div class="card"><h3>4. Output to the LED wall</h3>
+    <div class="muted">Opens a fullscreen projector of the LED scene only. It keeps running whatever you put in Preview, Program or the stream.</div>
+    <div class="row"><label>Monitor</label><select id="monSel" class="grow"></select><button id="monRefresh">↻</button></div>
+    <div class="row"><button id="openOutput" class="primary">Send to monitor</button><button id="openWindow">Open in a window</button></div>
+    <div class="row"><label>Performance</label><select data-bind="output.perf" class="grow" id="perfSel">
+      <option value="auto">Automatic (lighter on laptops and PCs without a graphics card)</option>
+      <option value="smooth">Smooth: for laptops and older PCs</option>
+      <option value="lite">Lightest: computers without a graphics card</option>
+      <option value="quality">Best picture: for strong PCs</option></select></div>
+    <div class="muted" id="perfNote">Only the moving backgrounds get lighter. Videos, lyrics, camera and text stay sharp.</div>
+    <div class="msg" id="outMsg"></div>
+  </div>
+  <div class="card"><h3>5. NDI <span class="sp"></span><span class="muted" id="ndiState"></span></h3>
+    <div class="muted">Needs the free DistroAV plugin (formerly obs-ndi) and NDI Runtime. Use NDI cameras or other PCs in any zone (Zones tab), and send the LED wall out as its own NDI feed.</div>
+    <div class="row"><label>NDI name</label><input type="text" data-bind="ndi.outputName" class="grow"></div>
+    <div class="row"><button id="ndiOn" class="primary">Send LED wall as NDI</button><button id="ndiOff">Stop NDI</button></div>
+    <div class="msg" id="ndiMsg"></div>
+  </div>
+  <div class="card"><h3>Backup</h3>
+    <div class="row"><button id="exportBtn">Export settings</button><label><input type="file" id="importFile" accept=".json,application/json" class="hide"><button id="importBtn">Import file</button></label><button id="resetBtn" class="danger">Reset all</button></div>
+    <textarea id="exportBox" rows="4" class="hide" spellcheck="false"></textarea>
+    <div class="row hide" id="importPasteRow"><button id="importPaste">Load pasted settings</button></div>
+  </div>
+</section>
+
+<script src="shared.js"></script>
+<script src="backgrounds.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LZ = window.LedZones, BG = window.LedBackgrounds;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ZONES = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
+  const FONTS = ['Segoe UI', 'Arial', 'Arial Black', 'Impact', 'Bahnschrift', 'Calibri', 'Cambria', 'Georgia', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Montserrat', 'Poppins', 'Times New Roman'];
+  const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+  let cfg = LZ.normalizeConfig(LS.get(LZ.SLOT, null));
+  let looks = LS.get(LZ.PRESET_SLOT, []);
+  let obs = null, sources = [], monitors = [], kinds = [], programScene = '', previewScene = '';
+  const PROGRAM = '__program__', PREVIEWF = '__preview__';
+  const isFeed = (v) => v === PROGRAM || v === PREVIEWF;
+  const baseDir = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+
+  // ---------- path helpers ----------
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), cfg);
+  function set(path, v) { const ks = path.split('.'); let o = cfg; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] || {}; o[ks[ks.length - 1]] = v; }
+  function show(el, text, err) { el = typeof el === 'string' ? $(el) : el; el.textContent = text; el.classList.toggle('err', !!err); el.classList.add('show'); }
+
+  // ---------- pushing changes ----------
+  let pushT = 0, persistT = 0, obsT = 0, lastObsSig = '';
+  function changed(opts) {
+    opts = opts || {};
+    clearTimeout(pushT); pushT = setTimeout(push, opts.now ? 0 : 60);
+    if (!opts.noRender) renderAll();
+  }
+  let bc = null; try { bc = new BroadcastChannel(LZ.APP); } catch (e) {}
+  function push() {
+    LS.set(LZ.SLOT, cfg);
+    if (bc) bc.postMessage({ type: 'config', config: cfg });
+    try { const pf = $('#preview'); if (pf.contentWindow) pf.contentWindow.postMessage({ app: LZ.APP, type: 'config', config: JSON.parse(JSON.stringify(cfg)) }, '*'); } catch (e) {}
+    if (obs && obs.connected) {
+      obs.call('BroadcastCustomEvent', { eventData: { app: LZ.APP, type: 'config', config: cfg } }).catch(() => {});
+      clearTimeout(persistT); persistT = setTimeout(() => obs.call('SetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT, slotValue: cfg }).catch(() => {}), 500);
+      const sig = JSON.stringify([cfg.canvas, cfg.offset, cfg.layout, cfg.sceneName, ZONES.map(([k]) => [cfg.zones[k].mode, cfg.zones[k].obsSource, cfg.zones[k].fit])]);
+      if (sig !== lastObsSig) { clearTimeout(obsT); obsT = setTimeout(() => { lastObsSig = sig; applyObsZones().catch((e) => console.warn(e)); }, 250); }
+    }
+  }
+
+  // ---------- tabs ----------
+  $$('#nav button').forEach((b) => b.onclick = () => {
+    $$('#nav button').forEach((x) => x.classList.toggle('active', x === b));
+    $$('section.tab').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'templates') drawGallery();
+  });
+
+  // ---------- colour fields with palette ----------
+  function buildColorField(el) {
+    const path = el.dataset.color;
+    el.innerHTML = '<div class="top"><label>' + esc(el.dataset.label) + '</label><input type="color"><input type="text" spellcheck="false">' +
+      (el.dataset.clear ? '<button class="clr" title="None">✕</button>' : '') + '</div><div class="swatches">' +
+      LZ.PALETTE.map((c) => '<span style="background:' + c + '" data-c="' + c + '" title="' + c + '"></span>').join('') + '</div>';
+    const pick = $('input[type=color]', el), txt = $('input[type=text]', el);
+    const apply = (v) => { set(path, v); changed(); };
+    pick.oninput = () => apply(pick.value);
+    txt.onchange = () => { const v = txt.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v) || v === '') apply(v); };
+    $$('.swatches span', el).forEach((s) => s.onclick = () => apply(s.dataset.c));
+    const clr = $('.clr', el); if (clr) clr.onclick = () => apply('');
+    el._sync = () => { const v = get(path) || ''; txt.value = v; pick.value = /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000'; };
+  }
+
+  // ---------- generic bindings ----------
+  function bindAll(root) {
+    $$('[data-bind]', root).forEach((el) => {
+      if (el._bound) return; el._bound = true;
+      const path = el.dataset.bind, num = el.dataset.type === 'num' || el.type === 'range' || el.type === 'number';
+      const ev = el.type === 'range' || el.type === 'checkbox' || el.tagName === 'SELECT' ? 'input' : 'change';
+      el.addEventListener(ev, () => {
+        let v = el.type === 'checkbox' ? el.checked : el.value;
+        if (num) v = +v;
+        set(path, v); changed();
+      });
+      if (el.type === 'text' && el.tagName === 'INPUT') el.addEventListener('input', () => { set(path, el.value); changed({ noRender: true }); });
+      if (el.tagName === 'TEXTAREA') el.addEventListener('input', () => { set(path, el.value); changed({ noRender: true }); });
+    });
+    $$('.colorf', root).forEach((el) => { if (!el._sync) buildColorField(el); });
+    $$('.fontsel', root).forEach((el) => { if (!el.options.length) el.innerHTML = FONTS.map((f) => '<option>' + f + '</option>').join(''); });
+    $$('button.browse', root).forEach((b) => { if (b._bound) return; b._bound = true; b.onclick = () => browseImage(b.dataset.target); });
+  }
+  function syncAll(root) {
+    $$('[data-bind]', root).forEach((el) => {
+      if (document.activeElement === el && el.type !== 'range' && el.type !== 'checkbox') return;
+      const v = get(el.dataset.bind);
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v;
+      const val = el.nextElementSibling; if (el.type === 'range' && val && val.classList.contains('val')) val.textContent = v;
+    });
+    $$('.colorf', root).forEach((el) => el._sync && el._sync());
+  }
+
+  function browseImage(path) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const f = inp.files[0]; if (!f) return;
+      if (f.size > 4 * 1024 * 1024) { alertBox('That image is over 4 MB. Type its full path instead, e.g. C:\\Logos\\logo.png'); return; }
+      const r = new FileReader(); r.onload = () => { set(path, r.result); changed(); }; r.readAsDataURL(f);
+    };
+    inp.click();
+  }
+  function alertBox(t) { const m = $('#connMsg'); show(m, t, true); }
+
+  // ---------- template parameter editor ----------
+  function templateEditor(container, getId, getParams, setParams) {
+    container.innerHTML = '';
+    const id = getId(); const tpl = BG.findTemplate(id, cfg.customTemplates);
+    const cv = document.createElement('canvas'); cv.width = 480; cv.height = 270; container.appendChild(cv);
+    const r = new BG.Renderer(cv); r.start(); container._r && container._r.stop(); container._r = r;
+    const wrap = document.createElement('div'); container.appendChild(wrap);
+    const P = Object.assign({}, BG.DEFAULT_COLORS, tpl.p, getParams());
+    let html = '';
+    for (const [k, d] of Object.entries(BG.PARAMS)) {
+      const v = P[k] != null ? P[k] : d.def;
+      html += '<div class="row"><label>' + d.label + '</label><input type="range" data-p="' + k + '" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + v + '"><span class="val">' + v + '</span></div>';
+    }
+    for (const [k, label] of Object.entries(BG.COLOR_PARAMS)) {
+      const v = P[k], follow = String(v).startsWith('theme:');
+      const shown = follow ? (cfg.theme[String(v).slice(6)] || '#000000') : v;
+      html += '<div class="row"><label>' + label + '</label><input type="color" data-c="' + k + '" value="' + shown + '"><label class="muted"><input type="checkbox" data-f="' + k + '"' + (follow ? ' checked' : '') + '> follow theme</label></div>' +
+        '<div class="swatches" data-sw="' + k + '">' + LZ.PALETTE.map((c) => '<span style="background:' + c + '" data-c="' + c + '"></span>').join('') + '</div>';
+    }
+    html += '<div class="row"><button data-reset>Reset to template defaults</button></div>';
+    wrap.innerHTML = html;
+    const refresh = () => r.set(id, cfg.theme, getParams(), cfg.customTemplates);
+    const upd = (k, v) => { const p = Object.assign({}, getParams()); p[k] = v; setParams(p); refresh(); changed({ noRender: true }); };
+    $$('input[data-p]', wrap).forEach((el) => el.oninput = () => { el.nextElementSibling.textContent = el.value; upd(el.dataset.p, +el.value); });
+    $$('input[data-c]', wrap).forEach((el) => el.oninput = () => { $('input[data-f="' + el.dataset.c + '"]', wrap).checked = false; upd(el.dataset.c, el.value); });
+    $$('input[data-f]', wrap).forEach((el) => el.onchange = () => { const k = el.dataset.f; upd(k, el.checked ? BG.DEFAULT_COLORS[k] : $('input[data-c="' + k + '"]', wrap).value); });
+    $$('.swatches[data-sw] span', wrap).forEach((s) => s.onclick = () => { const k = s.parentElement.dataset.sw; $('input[data-c="' + k + '"]', wrap).value = s.dataset.c; $('input[data-f="' + k + '"]', wrap).checked = false; upd(k, s.dataset.c); });
+    $('[data-reset]', wrap).onclick = () => { setParams({}); changed({ noRender: true }); templateEditor(container, getId, getParams, setParams); };
+    refresh();
+  }
+  function templateOptions(sel, includeFiles) {
+    const cats = {};
+    const custom = Object.entries(cfg.customTemplates || {});
+    let h = '';
+    if (includeFiles) h += '<optgroup label="Files"><option value="_video">My own video file</option><option value="_image">My own image</option></optgroup>';
+    if (custom.length) h += '<optgroup label="My templates">' + custom.map(([id, t]) => '<option value="' + esc(id) + '">' + esc(t.name) + '</option>').join('') + '</optgroup>';
+    BG.TEMPLATES.forEach((t) => (cats[t.cat] = cats[t.cat] || []).push(t));
+    for (const [c, list] of Object.entries(cats)) h += '<optgroup label="' + c + '">' + list.map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</optgroup>';
+    sel.innerHTML = h; sel.value = sel._v || '';
+  }
+
+  // ---------- LIVE tab ----------
+  function renderLayouts() {
+    $('#layouts').innerHTML = Object.entries(LZ.LAYOUTS).map(([id, l]) => '<button data-layout="' + id + '">' + esc(l.label) + '</button>').join('');
+    $$('#layouts button').forEach((b) => b.onclick = () => { LZ.applyLayout(cfg, b.dataset.layout); changed({ now: true }); });
+  }
+  function renderQuickZones() {
+    $('#quickZones').innerHTML = ZONES.map(([k, n]) => {
+      const z = cfg.zones[k];
+      return '<div class="row"><label>' + n + '</label><select data-qz="' + k + '" class="grow">' +
+        Object.entries(LZ.MODES).map(([m, l]) => '<option value="' + m + '"' + (z.mode === m ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div>' +
+        (z.mode === 'obs' ? '<div class="row"><label></label><select data-qs="' + k + '" class="grow">' + sourceOptions(z.obsSource) + '</select></div>' : '');
+    }).join('');
+    $$('[data-qz]').forEach((s) => s.onchange = () => { setMode(s.dataset.qz, s.value); });
+    $$('[data-qs]').forEach((s) => s.onchange = () => { cfg.zones[s.dataset.qs].obsSource = s.value; changed({ now: true }); });
+  }
+  function setMode(k, m) {
+    const z = cfg.zones[k]; z.mode = m;
+    if (m === 'video' || m === 'obs' || m === 'template') z.lastMedia = m;
+    changed({ now: true });
+  }
+  function renderLooks() {
+    $('#looksEmpty').classList.toggle('hide', looks.length > 0);
+    $('#looks').innerHTML = looks.map((l, i) => '<div class="look"><button data-look="' + i + '">' + esc(l.name) + '</button><button data-lookdel="' + i + '" title="Delete">✕</button></div>').join('');
+    $$('[data-look]').forEach((b) => b.onclick = () => {
+      const l = looks[+b.dataset.look]; const keep = { canvas: cfg.canvas, offset: cfg.offset, obsItems: cfg.obsItems, lyrics: cfg.lyrics, sceneName: cfg.sceneName, ndi: cfg.ndi };
+      cfg = LZ.normalizeConfig(Object.assign(JSON.parse(JSON.stringify(l.data)), keep)); changed({ now: true });
+    });
+    $$('[data-lookdel]').forEach((b) => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; return; } looks.splice(+b.dataset.lookdel, 1); saveLooks(); renderLooks(); });
+  }
+  $('#lookSave').onclick = () => {
+    const box = document.createElement('div'); box.className = 'row';
+    box.innerHTML = '<input type="text" class="grow" placeholder="Name, e.g. Worship: video + lyrics"><button class="primary">Save</button>';
+    $('#looks').before(box); const inp = $('input', box); inp.focus();
+    const go = () => { const n = inp.value.trim(); if (!n) return box.remove();
+      const data = JSON.parse(JSON.stringify(cfg)); ['canvas', 'offset', 'obsItems', 'lyrics', 'sceneName', 'ndi'].forEach((k) => delete data[k]);
+      const i = looks.findIndex((l) => l.name === n); if (i >= 0) looks[i].data = data; else looks.push({ name: n, data });
+      saveLooks(); box.remove(); renderLooks(); };
+    $('button', box).onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  };
+  function saveLooks() { LS.set(LZ.PRESET_SLOT, looks); if (obs && obs.connected) obs.call('SetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.PRESET_SLOT, slotValue: looks }).catch(() => {}); }
+
+  // ---------- LYRICS ----------
+  const L = () => cfg.lyrics;
+  const curSong = () => L().songs[L().song];
+  const slidesOf = () => (curSong() ? LZ.songSlides(curSong().text, L().linesPerSlide) : []);
+  function goSlide(i) { const n = slidesOf().length; if (!n) return; L().slide = Math.max(0, Math.min(n - 1, i)); L().blank = false; changed({ now: true }); }
+  const next = () => { if (LZ.fromGaz(L())) return Gaz.action(L().gaz.blank ? 'gaz_blank' : 'next_slide', L().gaz.blank ? { value: false } : {}); if (L().blank) { L().blank = false; changed({ now: true }); } else goSlide(L().slide + 1); };
+  const prev = () => { if (LZ.fromGaz(L())) return Gaz.action('previous_slide'); goSlide(L().slide - 1); };
+  const blank = () => { if (LZ.fromGaz(L())) return Gaz.action('gaz_blank'); L().blank = !L().blank; changed({ now: true }); };
+  ['', '2'].forEach((s) => { $('#lyNext' + s).onclick = next; $('#lyPrev' + s).onclick = prev; $('#lyBlank' + s).onclick = blank; });
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); next(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
+    else if (e.key === 'b' || e.key === 'B' || e.key === '.') blank();
+  });
+  function renderLyrics() {
+    const sel = $('#songSel');
+    sel.innerHTML = L().songs.map((s, i) => '<option value="' + i + '">' + esc(s.title || 'Untitled') + '</option>').join('');
+    sel.value = L().song;
+    const s = curSong();
+    if (document.activeElement !== $('#songTitle')) $('#songTitle').value = s ? s.title : '';
+    if (document.activeElement !== $('#songText')) $('#songText').value = s ? s.text : '';
+    const sl = slidesOf();
+    $('#slides').innerHTML = sl.map((lines, i) => '<button class="slide' + (i === L().slide && !L().blank ? ' live' : '') + '" data-slide="' + i + '"><i>' + (i + 1) + '</i>' + esc(lines.join('\n')) + '</button>').join('') || '<div class="muted">No lyrics yet.</div>';
+    $$('[data-slide]').forEach((b) => b.onclick = () => goSlide(+b.dataset.slide));
+    const live = $('.slide.live'); if (live && $('#tab-lyrics').classList.contains('active')) live.scrollIntoView({ block: 'nearest' });
+    const g = L().gaz, gz = LZ.fromGaz(L());
+    $('#liveSong').textContent = gz ? ((g.title || 'GazPresenter') + ' · ' + (g.blank ? 'blank' : g.index >= 0 ? (g.index + 1) + '/' + g.count : 'nothing live'))
+      : s ? (s.title + ' · ' + (L().blank ? 'blank' : (L().slide + 1) + '/' + sl.length)) : '';
+    ['', '2'].forEach((x) => $('#lyBlank' + x).classList.toggle('on', gz ? !!g.blank : !!L().blank));
+    Gaz.render();
+  }
+  $('#songSel').onchange = (e) => { L().song = +e.target.value; L().slide = 0; changed({ now: true }); };
+  $('#songTitle').oninput = (e) => { if (curSong()) { curSong().title = e.target.value; changed({ noRender: true }); $('#songSel').options[L().song].text = e.target.value || 'Untitled'; } };
+  $('#songText').oninput = (e) => { if (curSong()) { curSong().text = e.target.value; changed({ noRender: true }); clearTimeout(window._lt); window._lt = setTimeout(renderLyrics, 300); } };
+  $('#songNew').onclick = () => { L().songs.push({ title: 'New song', text: '' }); L().song = L().songs.length - 1; L().slide = 0; changed({ now: true }); $('#songText').focus(); };
+  $('#songDel').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 3000); return; }
+    L().songs.splice(L().song, 1); if (!L().songs.length) L().songs.push({ title: 'New song', text: '' }); L().song = 0; L().slide = 0; delete b.dataset.sure; b.textContent = 'Delete'; changed({ now: true }); };
+  $('#songImportBtn').onclick = () => $('#songImport').click();
+  $('#songImport').onchange = (e) => {
+    const files = Array.from(e.target.files); let left = files.length;
+    files.forEach((f) => { const r = new FileReader(); r.onload = () => { L().songs.push({ title: f.name.replace(/\.[^.]+$/, ''), text: String(r.result) }); if (--left === 0) { L().song = L().songs.length - 1; L().slide = 0; changed({ now: true }); } }; r.readAsText(f); });
+    e.target.value = '';
+  };
+
+  // ---------- GazPresenter: found by itself on this PC or the network ----------
+  // GazPresenter's web outputs (port 5507) answer /hello. We try the one used
+  // last, this PC, then scan the local network. Its words arrive on
+  // /led/events; Prev / Next / Blank go back to /led/action.
+  const Gaz = (() => {
+    const PORT = 5507, MEM = 'ledzones-gaz';
+    let mem = LS.get(MEM, {}); // { host, id, name, key }
+    let es = null, host = '', state = 'search', note = '', scanning = false, retryT = 0, dropT = 0, needCode = false;
+    const base = (h) => 'http://' + (h.includes(':') && !h.startsWith('[') ? '[' + h + ']' : h) + ':' + PORT;
+    async function hello(h, ms) {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 1500);
+      try { const r = await fetch(base(h) + '/hello', { signal: ac.signal, cache: 'no-store' }); const j = await r.json(); return j && j.app === 'GazPresenter' ? Object.assign(j, { host: h }) : null; }
+      catch (e) { return null; } finally { clearTimeout(t); }
+    }
+    // this PC's own network address, if the browser tells us (WebRTC), to know which network to scan
+    function ownAddresses() {
+      return new Promise((resolve) => {
+        const found = new Set(); let pc;
+        try { pc = new RTCPeerConnection({ iceServers: [] }); pc.createDataChannel('x'); } catch (e) { return resolve([]); }
+        pc.onicecandidate = (e) => { if (!e.candidate) return; const m = /(\d+\.\d+\.\d+\.\d+)/.exec(e.candidate.candidate); if (m) found.add(m[1]); };
+        pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => {});
+        setTimeout(() => { try { pc.close(); } catch (e) {} resolve([...found]); }, 800);
+      });
+    }
+    // common church and event networks: home routers, MiFi, phone and Windows hotspots
+    const COMMON = ['192.168.0', '192.168.1', '192.168.8', '192.168.43', '192.168.100', '192.168.137', '192.168.2', '192.168.3', '192.168.4', '192.168.10', '192.168.20', '192.168.31', '192.168.50', '192.168.88', '10.0.0', '10.0.1', '10.10.10', '172.20.10'];
+    // does something answer at this address at all (even "refused")? Only the router of our own network does, quickly
+    async function knock(h) {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 700);
+      try { await fetch('http://' + h + '/', { signal: ac.signal, mode: 'no-cors', cache: 'no-store' }); return true; }
+      catch (e) { return e.name !== 'AbortError'; } finally { clearTimeout(t); }
+    }
+    let fullDone = false;
+    async function scan(full) {
+      // the browser usually hides this PC's own address, so we knock on each common network's router first
+      const own = (await ownAddresses()).filter((a) => !/^(127|169\.254)\./.test(a)).map((a) => a.split('.').slice(0, 3).join('.'));
+      const extra = LS.get('ledzones-gaz-nets', []);
+      const remembered = mem.host && /^\d+\.\d+\.\d+\.\d+$/.test(mem.host) ? [mem.host.split('.').slice(0, 3).join('.')] : [];
+      note = 'Checking which network this PC is on…'; render();
+      const answered = (await Promise.all(COMMON.map(async (n) => ((await knock(n + '.1')) || (await knock(n + '.254'))) ? n : null))).filter(Boolean);
+      // the first search and "Find again" try every common network; quiet retries only the likely ones
+      const nets = [...new Set([...own, ...remembered, ...extra, ...answered, ...(full ? COMMON : [])])];
+      for (const net of nets) {
+        if (state === 'live') return null;
+        note = 'Looking on ' + net + '.x…'; render();
+        const hosts = []; for (let i = 1; i < 255; i++) hosts.push(net + '.' + i);
+        const hits = []; let at = 0;
+        await Promise.all(Array.from({ length: 16 }, async () => { while (at < hosts.length && !hits.length) { const g = await hello(hosts[at++], 1200); if (g) hits.push(g); } }));
+        if (hits.length) return hits.find((g) => g.id && g.id === mem.id) || hits[0];
+      }
+      return null;
+    }
+    async function find(force) {
+      if (scanning) return; scanning = true; clearTimeout(retryT);
+      if (state !== 'lost') state = 'search'; note = ''; render();
+      try {
+        let g = null;
+        if (mem.host) g = await hello(mem.host);
+        if (!g) g = await hello('127.0.0.1', 800);
+        if (!g && L().source !== 'local' && state !== 'lost') { g = await scan(force || !fullDone); fullDone = true; }
+        if (g) open(g); else if (state === 'lost' && L().gaz.on) retryT = setTimeout(() => find(false), 5000); else { state = 'none'; note = ''; retryT = setTimeout(() => find(false), 45000); }
+      } finally { scanning = false; render(); }
+    }
+    function open(g) {
+      close();
+      host = g.host; mem = Object.assign({}, mem.id === g.id ? mem : {}, { host: g.host, id: g.id, name: g.name }); LS.set(MEM, mem);
+      needCode = !!(g.led && g.led.requireCode && !mem.key);
+      state = 'connecting'; render();
+      es = new EventSource(base(host) + '/led/events');
+      es.addEventListener('lyrics', (e) => {
+        let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+        const c = d.current || {};
+        Object.assign(L().gaz, { on: true, name: mem.name || 'GazPresenter', title: d.title || '', text: c.text || '', reference: c.reference || '', blank: !!d.blank, index: d.index, count: d.count });
+        clearTimeout(dropT); state = 'live'; changed({ now: true });
+      });
+      // a Wi-Fi blip keeps the last words on the wall; after a minute without GazPresenter we let go
+      const lost = () => { state = 'lost'; render(); clearTimeout(dropT); dropT = setTimeout(drop, 60000); };
+      es.onerror = () => {
+        if (!es || es.readyState !== 2) { if (state === 'live') lost(); return; } // it retries by itself
+        if (state !== 'lost') lost(); retryT = setTimeout(() => find(false), 5000);
+      };
+    }
+    function drop() { clearTimeout(dropT); if (state === 'lost') state = 'none'; if (L().gaz.on) { L().gaz.on = false; changed({ now: true }); } else render(); }
+    function close() { if (es) { es.onerror = null; es.close(); es = null; } }
+    async function action(name, data) {
+      if (!host) return msg('GazPresenter isn\'t connected', true);
+      try {
+        const r = await fetch(base(host) + '/led/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: name, data: data || {}, key: mem.key || '' }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.needCode) { needCode = true; render(); return msg('GazPresenter asks for its LED code (shown in its Settings → Web outputs).', true); }
+        if (!j.ok) msg(j.error || 'GazPresenter said no', true); else if (needCode) { needCode = false; render(); }
+      } catch (e) { msg('Couldn\'t reach GazPresenter', true); }
+    }
+    async function pair() {
+      const code = $('#gazCode').value.replace(/\D/g, '');
+      try {
+        const r = await fetch(base(host) + '/led/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: 'LED Zones' }) });
+        const j = await r.json();
+        if (!j.ok) return msg(j.error || 'That code isn\'t right', true);
+        mem.key = j.key; LS.set(MEM, mem); needCode = false; $('#gazCode').value = ''; msg('Paired with ' + (mem.name || 'GazPresenter') + '.'); render();
+      } catch (e) { msg('Couldn\'t reach GazPresenter', true); }
+    }
+    function msg(t, err) { show('#gazMsg', t, err); }
+    function render() {
+      const live = state === 'live' && L().gaz.on, used = LZ.fromGaz(L());
+      const text = live ? 'GazPresenter: ' + (mem.name || host) + (used ? '' : ' (found, using my songs)') + (needCode ? ' · needs code for control' : '')
+        : state === 'connecting' ? 'Connecting to ' + (mem.name || host) + '…'
+        : state === 'lost' ? 'Lost ' + (mem.name || 'GazPresenter') + '. Reconnecting (last words stay up)…'
+        : state === 'none' ? (L().source === 'local' ? 'Using my songs' : 'No GazPresenter found. Trying again shortly.')
+        : 'Looking for GazPresenter…' + (note ? ' ' + note : '');
+      $$('[data-gaztext]').forEach((e) => e.textContent = text);
+      $$('[data-gazdot]').forEach((e) => { e.classList.toggle('on', live); e.classList.toggle('wait', !live && state !== 'none'); });
+      $('#gazCodeRow').classList.toggle('hide', !(needCode && host));
+    }
+    $('#gazFind').onclick = () => find(true);
+    $('#gazPair').onclick = pair;
+    $('#gazCode').onkeydown = (e) => { if (e.key === 'Enter') pair(); };
+    $('#gazConnect').onclick = async () => {
+      const h = $('#gazHost').value.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, ''); if (!h) return;
+      msg('Trying ' + h + '…'); const g = await hello(h, 3000);
+      if (g) { msg('Found ' + g.name + '.'); open(g); } else msg('No GazPresenter answered at ' + h + '. Check that Web outputs is on in GazPresenter and both PCs are on the same network.', true);
+    };
+    return { find, action, render, get host() { return host; } };
+  })();
+
+  // ---------- ZONES tab ----------
+  function sourceOptions(cur) {
+    const groups = { 'NDI': [], 'Cameras / capture': [], 'Media': [], 'Scenes': [], 'Other sources': [] };
+    for (const s of sources) {
+      const k = s.kind;
+      const g = k === 'scene' ? 'Scenes' : /ndi/i.test(k) ? 'NDI' : /dshow|av_capture|v4l2|decklink|capture|aja/i.test(k) ? 'Cameras / capture' : /ffmpeg|vlc|media/i.test(k) ? 'Media' : 'Other sources';
+      groups[g].push(s.name);
+    }
+    let h = '<option value="">— choose —</option><option value="' + PROGRAM + '"' + (cur === PROGRAM ? ' selected' : '') + '>● Live Program feed (follows what you cut to)</option><option value="' + PREVIEWF + '"' + (cur === PREVIEWF ? ' selected' : '') + '>● Preview feed (Studio Mode preview)</option>';
+    if (cur && !isFeed(cur) && !sources.some((s) => s.name === cur)) h += '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (not found)</option>';
+    for (const [g, list] of Object.entries(groups)) if (list.length) h += '<optgroup label="' + g + '">' + list.map((n) => '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>';
+    return h;
+  }
+  const FIELD = (modes, html) => '<div data-modes="' + modes + '">' + html + '</div>';
+  function buildZoneCards() {
+    $('#zoneCards').innerHTML = ZONES.map(([k, n]) => {
+      const p = 'zones.' + k + '.';
+      return '<div class="card" data-zone="' + k + '"><div class="zonehead"><b>' + n + '</b><span class="grow"></span>' +
+        (k === 'left' ? '<button data-copy="left:right">Copy to right →</button>' : k === 'right' ? '<button data-copy="right:left">← Copy to left</button>' : '') + '</div>' +
+        '<div class="modes">' + Object.entries(LZ.MODES).map(([m, l]) => '<button data-mode="' + m + '">' + esc(l.split(' (')[0]) + '</button>').join('') + '</div>' +
+        FIELD('logo,title,image', '<div class="row"><label>' + 'Image / logo</label><input type="text" data-bind="' + p + 'image" class="grow" placeholder="C:\\Logos\\logo.png"><button class="browse" data-target="' + p + 'image">Browse</button></div>') +
+        FIELD('logo,title', '<div class="row"><label>Logo size</label><input type="range" min="10" max="100" data-bind="' + p + 'logoScale" data-type="num"><span class="val"></span></div>') +
+        FIELD('logo,title', '<div class="row"><label>Title</label><input type="text" data-bind="' + p + 'title" class="grow"></div>') +
+        FIELD('title', '<div class="row"><label>Subtitle</label><input type="text" data-bind="' + p + 'subtitle" class="grow"></div>') +
+        FIELD('logo,title', '<div class="row"><label>Text size</label><input type="range" min="30" max="250" data-bind="' + p + 'textScale" data-type="num"><span class="val"></span></div>') +
+        FIELD('video', '<div class="row"><label>Video file</label><input type="text" data-bind="' + p + 'video" class="grow" placeholder="C:\\Videos\\clip.mp4"></div><div class="muted">Loops silently. For video with sound, or camera/NDI, use "OBS source".</div>') +
+        FIELD('template', '<div class="row"><label>Template</label><select data-tpl="' + k + '" class="grow"></select><button data-tpledit="' + k + '">Edit</button></div><div class="editor hide" data-tpleditor="' + k + '"></div>') +
+        FIELD('obs', '<div class="row"><label>From OBS list</label><select data-src="' + k + '" class="grow"></select><button data-refresh>↻</button></div>' +
+          '<div class="row ndirow hide"><label>NDI sender</label><select data-ndisender="' + k + '" class="grow"></select><button data-ndiscan="' + k + '">Scan</button></div>' +
+          '<div class="row"><label>Live feed</label><button data-program="' + k + '">● Program output</button><button data-previewfeed="' + k + '">Preview output</button></div>' +
+          '<div class="row"><label>New for this zone</label><button data-new="camera:' + k + '">Camera</button><button data-new="ndi:' + k + '">NDI</button><button data-new="media:' + k + '">Media file</button></div>' +
+          '<div class="row newmedia hide" data-newmedia="' + k + '"><input type="text" class="grow" placeholder="C:\\Videos\\clip.mp4"><button>Add</button></div>') +
+        FIELD('image,video,obs', '<div class="row"><label>Fit</label><select data-bind="' + p + 'fit"><option value="cover">Fill (crop edges)</option><option value="contain">Fit whole picture</option><option value="stretch">Stretch</option></select></div>') +
+        '<div class="row"><label>Caption</label><input type="text" data-bind="' + p + 'caption" class="grow" placeholder="e.g. LIVE"></div>' +
+        '<div class="row"><label>Panel shade</label><input type="range" min="0" max="100" data-bind="' + p + 'panelOpacity" data-type="num"><span class="val"></span></div>' +
+        '<div class="row"><label><input type="checkbox" data-bind="' + p + 'spotlight"> Spotlight glow</label></div>' +
+        '<div class="msg" data-zmsg="' + k + '"></div></div>';
+    }).join('');
+    bindAll($('#zoneCards'));
+    $$('[data-mode]').forEach((b) => b.onclick = () => setMode(b.closest('[data-zone]').dataset.zone, b.dataset.mode));
+    $$('[data-copy]').forEach((b) => b.onclick = () => { const [a, c] = b.dataset.copy.split(':'); cfg.zones[c] = JSON.parse(JSON.stringify(cfg.zones[a])); changed({ now: true }); });
+    $$('[data-tpl]').forEach((s) => s.onchange = () => { const z = cfg.zones[s.dataset.tpl]; z.template = s.value; z.tplParams = {}; changed(); openZoneEditor(s.dataset.tpl, true); });
+    $$('[data-tpledit]').forEach((b) => b.onclick = () => openZoneEditor(b.dataset.tpledit));
+    $$('[data-src]').forEach((s) => s.onchange = () => { cfg.zones[s.dataset.src].obsSource = s.value; changed({ now: true }); });
+    $$('[data-refresh]').forEach((b) => b.onclick = refreshSources);
+    $$('[data-ndiscan]').forEach((b) => b.onclick = () => scanNdi(b.dataset.ndiscan));
+    $$('[data-ndisender]').forEach((s) => s.onchange = () => {
+      const z = cfg.zones[s.dataset.ndisender];
+      obs.call('SetInputSettings', { inputName: z.obsSource, inputSettings: { ndi_source_name: s.value } }).then(() => zmsg(s.dataset.ndisender, 'NDI source now: ' + s.value)).catch((e) => zmsg(s.dataset.ndisender, e.message, true));
+    });
+    $$('[data-program]').forEach((b) => b.onclick = () => { const z = cfg.zones[b.dataset.program]; z.mode = 'obs'; z.obsSource = PROGRAM; z.lastMedia = 'obs'; changed({ now: true }); zmsg(b.dataset.program, 'This zone now shows your live Program output and switches whenever you cut to another scene.'); });
+    $$('[data-previewfeed]').forEach((b) => b.onclick = () => { const k = b.dataset.previewfeed, z = cfg.zones[k]; z.mode = 'obs'; z.obsSource = PREVIEWF; z.lastMedia = 'obs'; changed({ now: true }); zmsg(k, 'This zone now shows the scene in OBS Preview (Studio Mode). With Studio Mode off it shows Program.'); });
+    $$('[data-new]').forEach((b) => b.onclick = () => { const [t, k] = b.dataset.new.split(':'); if (t === 'media') $('[data-newmedia="' + k + '"]').classList.toggle('hide'); else newSource(t, k); });
+    $$('[data-newmedia]').forEach((row) => $('button', row).onclick = () => newSource('media', row.dataset.newmedia, $('input', row).value));
+  }
+  function openZoneEditor(k, keepOpen) {
+    const box = $('[data-tpleditor="' + k + '"]');
+    if (!keepOpen && !box.classList.contains('hide')) { box.classList.add('hide'); box._r && box._r.stop(); return; }
+    if (keepOpen && box.classList.contains('hide')) return;
+    box.classList.remove('hide');
+    templateEditor(box, () => cfg.zones[k].template, () => cfg.zones[k].tplParams || {}, (p) => { cfg.zones[k].tplParams = p; });
+  }
+  function zmsg(k, t, err) { show($('[data-zmsg="' + k + '"]'), t, err); }
+  function renderZones() {
+    for (const [k] of ZONES) {
+      const card = $('[data-zone="' + k + '"]'), z = cfg.zones[k];
+      $$('[data-mode]', card).forEach((b) => b.classList.toggle('on', b.dataset.mode === z.mode));
+      $$('[data-modes]', card).forEach((f) => f.classList.toggle('hide', !f.dataset.modes.split(',').includes(z.mode)));
+      const ts = $('[data-tpl]', card); ts._v = z.template; templateOptions(ts, false);
+      const ss = $('[data-src]', card); if (document.activeElement !== ss) ss.innerHTML = sourceOptions(z.obsSource);
+      const src = sources.find((s) => s.name === z.obsSource);
+      $('[data-program]', card).classList.toggle('on', z.obsSource === PROGRAM);
+      $('[data-previewfeed]', card).classList.toggle('on', z.obsSource === PREVIEWF);
+      $('.ndirow', card).classList.toggle('hide', !(src && /ndi/i.test(src.kind)));
+    }
+    syncAll($('#zoneCards'));
+  }
+
+  // ---------- DESIGN tab ----------
+  function setupDesign() {
+    $('#themeSel').innerHTML = '<option value="">Choose a preset…</option>' + Object.entries(LZ.THEMES).map(([id, t]) => '<option value="' + id + '">' + esc(t.label) + '</option>').join('');
+    $('#themeSel').onchange = (e) => { const t = LZ.THEMES[e.target.value]; if (!t) return; Object.assign(cfg.theme, t, { preset: e.target.value }); delete cfg.theme.label; cfg.lyrics.color = t.text; if (t.mode === 'light') cfg.lyrics.shadow = false; changed({ now: true }); };
+    $('#bgSel').onchange = (e) => { cfg.theme.background = e.target.value; cfg.theme.bgParams = {}; changed({ now: true }); openBgEditor(); };
+  }
+  function openBgEditor() {
+    const id = cfg.theme.background, box = $('#bgEditor');
+    if (id === '_video' || id === '_image') { box._r && box._r.stop(); box.innerHTML = ''; return; }
+    templateEditor(box, () => cfg.theme.background, () => cfg.theme.bgParams || {}, (p) => { cfg.theme.bgParams = p; });
+  }
+  function renderDesign() {
+    $('#themeSel').value = LZ.THEMES[cfg.theme.preset] ? cfg.theme.preset : '';
+    const bs = $('#bgSel'); bs._v = cfg.theme.background; templateOptions(bs, true);
+    $$('.bgfile').forEach((r) => r.classList.toggle('hide', r.dataset.for !== cfg.theme.background));
+  }
+
+  // ---------- TEMPLATES tab ----------
+  let selTpl = 'neon-beams', galleryDrawn = '';
+  function allTemplates() { return Object.entries(cfg.customTemplates || {}).map(([id, t]) => Object.assign({ id, cat: 'My templates' }, t)).concat(BG.TEMPLATES); }
+  function drawGallery() {
+    const cat = $('#tplCat').value, list = allTemplates().filter((t) => !cat || t.cat === cat);
+    const sig = cat + JSON.stringify(cfg.customTemplates) + cfg.theme.edge1 + cfg.theme.edge2 + cfg.theme.base + cfg.theme.base2;
+    if (sig !== galleryDrawn) {
+      galleryDrawn = sig;
+      $('#gallery').innerHTML = list.map((t) => '<div class="tile" data-t="' + esc(t.id) + '"><canvas width="240" height="135"></canvas><span>' + esc(t.name) + '</span><em>' + esc(t.cat) + '</em></div>').join('');
+      const tiles = $$('.tile'), mine = galleryDrawn;
+      let at = 0;
+      const still = () => {   // one still frame per tile, a few at a time, so the panel never freezes
+        if (galleryDrawn !== mine) return;
+        const end = Math.min(tiles.length, at + 4);
+        for (; at < end; at++) { const t = tiles[at]; t._r.set(t.dataset.t, cfg.theme, {}, cfg.customTemplates); t._r.frame(4.8, true); }
+        if (at < tiles.length) setTimeout(still, 16);
+      };
+      tiles.forEach((tile) => {
+        const cv = $('canvas', tile), r = new BG.Renderer(cv); tile._r = r;
+        tile.onmouseenter = () => { r.set(tile.dataset.t, cfg.theme, {}, cfg.customTemplates); r.start(); }; tile.onmouseleave = () => r.stop();
+        tile.onclick = () => { selTpl = tile.dataset.t; markSel(); openTplEditor(); };
+      });
+      setTimeout(still, 0);
+    }
+    markSel();
+  }
+  function markSel() { $$('.tile').forEach((t) => t.classList.toggle('sel', t.dataset.t === selTpl)); }
+  let tplDraft = {};
+  function openTplEditor() {
+    tplDraft = {};
+    const t = BG.findTemplate(selTpl, cfg.customTemplates);
+    $('#tplEditName').textContent = t.name;
+    $('#tplDelete').classList.toggle('hide', !(cfg.customTemplates || {})[selTpl]);
+    templateEditor($('#tplEditor'), () => selTpl, () => tplDraft, (p) => { tplDraft = p; });
+  }
+  function useTemplate(target) {
+    const params = JSON.parse(JSON.stringify(tplDraft));
+    if (target === 'bg') { cfg.theme.background = selTpl; cfg.theme.bgParams = params; }
+    else (target === 'all' ? ['left', 'center', 'right'] : [target]).forEach((k) => { const z = cfg.zones[k]; z.mode = 'template'; z.template = selTpl; z.tplParams = params; z.lastMedia = 'template'; });
+    changed({ now: true });
+  }
+  $('#tplToBg').onclick = () => useTemplate('bg');
+  $$('[data-tplzone]').forEach((b) => b.onclick = () => useTemplate(b.dataset.tplzone));
+  $('#tplSave').onclick = () => {
+    const name = $('#tplSaveName').value.trim() || (BG.findTemplate(selTpl, cfg.customTemplates).name + ' (mine)');
+    const base = BG.findTemplate(selTpl, cfg.customTemplates);
+    const id = 'my-' + Date.now().toString(36);
+    cfg.customTemplates[id] = { name, r: base.r, p: Object.assign({}, base.p, tplDraft), cat: 'My templates' };
+    selTpl = id; $('#tplSaveName').value = ''; changed({ now: true }); buildCats(); drawGallery(); openTplEditor();
+  };
+  $('#tplDelete').onclick = () => { delete cfg.customTemplates[selTpl]; selTpl = 'neon-beams'; changed({ now: true }); buildCats(); drawGallery(); openTplEditor(); };
+  function buildCats() {
+    const cats = Array.from(new Set(allTemplates().map((t) => t.cat)));
+    const cur = $('#tplCat').value;
+    $('#tplCat').innerHTML = '<option value="">All (' + allTemplates().length + ')</option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+    $('#tplCat').value = cats.includes(cur) ? cur : '';
+  }
+  $('#tplCat').onchange = drawGallery;
+
+  // ---------- OBS connection ----------
+  const PLUGIN = LZ.pluginInfo();
+  if (PLUGIN) document.body.classList.add('plugin');
+  const OUT = PLUGIN ? 'LED canvas' : 'OBS output';
+  const FEEDS = { [PROGRAM]: 'GAZ LED · Program feed', [PREVIEWF]: 'GAZ LED · Preview feed' };
+  const conn = LS.get('ledzones-conn', { host: '127.0.0.1', port: 4455, password: '' });
+  // the installer puts the OBS WebSocket port and password in the dock address, so it connects by itself
+  { const q = new URLSearchParams(location.search); if (q.has('pw')) conn.password = q.get('pw'); if (q.get('port')) conn.port = +q.get('port'); }
+  $('#cHost').value = conn.host; $('#cPort').value = conn.port; $('#cPass').value = conn.password;
+  function setConnUi(on, text) { $('#dot').classList.toggle('on', on); $('#connText').textContent = text; }
+  let retryT = 0;
+  async function connect(manual) {
+    clearTimeout(retryT);
+    const c = { host: $('#cHost').value.trim() || '127.0.0.1', port: +$('#cPort').value || 4455, password: $('#cPass').value };
+    LS.set('ledzones-conn', c);
+    if (obs) { obs.handlers = {}; obs.close(); }
+    obs = PLUGIN ? new LZ.PluginClient() : new LZ.ObsClient(Object.assign({ eventSubscriptions: 1 | 4 | 8 | 1024 }, c));
+    setConnUi(false, 'Connecting…');
+    try {
+      await obs.connect();
+      setConnUi(true, PLUGIN ? 'Running in OBS' : 'Connected to OBS');
+      if (PLUGIN) { obs.on('GazWorkspaceChanged', (d) => renderWorkspace(d.mode)); obs.call('GazGetWorkspace').then((d) => renderWorkspace(d.mode)).catch(() => {}); }
+      if (manual) show('#connMsg', 'Connected.');
+      obs.on('close', () => { setConnUi(false, 'Disconnected – retrying'); retryT = setTimeout(connect, 4000); });
+      const feedChanged = () => { if (Object.values(cfg.zones).some((z) => z.mode === 'obs' && isFeed(z.obsSource))) { lastObsSig = ''; applyObsZones().catch(() => {}); } };
+      obs.on('CurrentProgramSceneChanged', (d) => { programScene = d.sceneName; feedChanged(); });
+      obs.on('CurrentPreviewSceneChanged', (d) => { previewScene = d.sceneName; feedChanged(); });
+      obs.on('StudioModeStateChanged', (d) => { if (!d.studioModeEnabled) previewScene = ''; feedChanged(); });
+      programScene = (await obs.call('GetCurrentProgramScene').catch(() => ({}))).currentProgramSceneName || '';
+      previewScene = (await obs.call('GetCurrentPreviewScene').catch(() => ({}))).currentPreviewSceneName || '';
+      ['InputCreated', 'InputRemoved', 'InputNameChanged', 'SceneCreated', 'SceneRemoved', 'SceneNameChanged'].forEach((ev) => obs.on(ev, () => { clearTimeout(window._rs); window._rs = setTimeout(refreshSources, 300); }));
+      // load what OBS has saved (so several PCs/docks stay in sync)
+      const saved = await obs.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT }).catch(() => ({}));
+      if (saved.slotValue && !LS.get('ledzones-local-newer', false)) cfg = LZ.normalizeConfig(saved.slotValue);
+      const sl = await obs.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.PRESET_SLOT }).catch(() => ({}));
+      if (Array.isArray(sl.slotValue) && sl.slotValue.length) { looks = sl.slotValue; LS.set(LZ.PRESET_SLOT, looks); }
+      kinds = (await obs.call('GetInputKindList', { unversioned: true }).catch(() => ({ inputKinds: [] }))).inputKinds || [];
+      $('#ndiState').textContent = kinds.includes('ndi_source') ? 'DistroAV found ✓' : 'DistroAV not installed';
+      await refreshSources(); await refreshMonitors(); await readCanvas(true);
+      lastObsSig = ''; changed({ now: true }); renderLooks();
+      // first run: make the LED Wall scene without being asked
+      const have = (await obs.call('GetSceneList').catch(() => ({ scenes: [] }))).scenes || [];
+      // also when the scene is there but its two layers are missing (an empty LED Wall shows nothing)
+      const items = have.some((s) => s.sceneName === cfg.sceneName) ? ((await obs.call('GetSceneItemList', { sceneName: cfg.sceneName }).catch(() => ({}))).sceneItems || []) : [];
+      const hasLayers = Object.values(LAYER_NAMES).every((n) => items.some((i) => i.sourceName === n));
+      if (!hasLayers) buildScene().then(() => show('#buildMsg', 'LED scene "' + cfg.sceneName + '" was made for you. Now send it to the LED monitor (step 4).')).catch(() => {});
+    } catch (e) {
+      setConnUi(false, PLUGIN ? 'Not connected: ' + e.message + ' (trying again)' : 'Not connected');
+      if (manual) show('#connMsg', e.message + (PLUGIN ? '\nIf this stays, close OBS fully and open it again.' : '\nCheck that OBS is open and the WebSocket server is enabled.'), true);
+      else retryT = setTimeout(connect, 5000);
+    }
+  }
+  $('#cConnect').onclick = () => connect(true);
+
+  async function refreshSources() {
+    if (!obs || !obs.connected) return;
+    const [inp, sc] = await Promise.all([obs.call('GetInputList'), obs.call('GetSceneList')]);
+    sources = (inp.inputs || []).filter((i) => !/^LED Zones · /.test(i.inputName) && !/wasapi|pulse|coreaudio|alsa|jack/i.test(i.inputKind || i.unversionedInputKind || ''))
+      .map((i) => ({ name: i.inputName, kind: i.unversionedInputKind || i.inputKind }))
+      .concat((sc.scenes || []).filter((s) => s.sceneName !== cfg.sceneName).map((s) => ({ name: s.sceneName, kind: 'scene' })));
+    renderAll();
+  }
+  async function refreshMonitors() {
+    if (!obs || !obs.connected) return;
+    const r = await obs.call('GetMonitorList').catch(() => ({ monitors: [] }));
+    monitors = r.monitors || [];
+    const keep = LS.get('ledzones-monitor', null);
+    $('#monSel').innerHTML = monitors.map((m) => '<option value="' + m.monitorIndex + '">' + esc((m.monitorIndex + 1) + ': ' + m.monitorName + ' ' + m.monitorWidth + '×' + m.monitorHeight) + '</option>').join('') || '<option value="">No monitors reported</option>';
+    if (keep != null && monitors.some((m) => m.monitorIndex === keep)) $('#monSel').value = keep;
+    else if (monitors.length > 1) $('#monSel').value = monitors[monitors.length - 1].monitorIndex;
+  }
+  $('#monRefresh').onclick = refreshMonitors;
+  $('#monSel').onchange = () => LS.set('ledzones-monitor', +$('#monSel').value);
+
+  let obsCanvas = null;
+  async function readCanvas(quiet) {
+    if (!obs || !obs.connected) return;
+    const v = await obs.call('GetVideoSettings');
+    obsCanvas = { w: v.baseWidth, h: v.baseHeight };
+    renderCanvasInfo();
+    if (!quiet) show('#buildMsg', OUT + ' is ' + v.baseWidth + '×' + v.baseHeight);
+  }
+  function renderCanvasInfo() {
+    const W = cfg.canvas.w, H = cfg.canvas.h, ox = cfg.offset.x, oy = cfg.offset.y;
+    let t = obsCanvas ? OUT + ': ' + obsCanvas.w + '×' + obsCanvas.h + '. ' : '';
+    if (obsCanvas && (ox + W > obsCanvas.w || oy + H > obsCanvas.h)) t += '⚠ The wall does not fit inside the ' + OUT + '; part of it will be cut off.';
+    else if (obsCanvas) t += 'The wall fits.';
+    $('#canvasInfo').textContent = t;
+  }
+  $('#readCanvas').onclick = () => readCanvas(false).catch((e) => show('#buildMsg', e.message, true));
+  $('#setCanvas').onclick = async () => {
+    try { await obs.call('SetVideoSettings', { baseWidth: cfg.canvas.w, baseHeight: cfg.canvas.h, outputWidth: cfg.canvas.w, outputHeight: cfg.canvas.h }); cfg.offset = { x: 0, y: 0 }; await readCanvas(true); changed({ now: true }); show('#buildMsg', OUT + ' set to ' + cfg.canvas.w + '×' + cfg.canvas.h); }
+    catch (e) { show('#buildMsg', e.message + (obs ? '\nStop streaming/recording first, then try again.' : ''), true); }
+  };
+  $('#sizePreset').onchange = (e) => { const m = /^(\d+)x(\d+)$/.exec(e.target.value); if (m) { cfg.canvas.w = +m[1]; cfg.canvas.h = +m[2]; changed({ now: true }); } e.target.value = ''; };
+
+  // ---------- build the LED scene ----------
+  const LAYER_NAMES = { bg: 'LED Zones · Background', fg: 'LED Zones · Frames' };
+  function layerUrl(layer) {
+    const c = LS.get('ledzones-conn', {});
+    if (PLUGIN) return baseDir + 'display.html?layer=' + layer + '&token=' + encodeURIComponent(PLUGIN.token);
+    return baseDir + 'display.html?layer=' + layer + '&port=' + encodeURIComponent(c.port || 4455) + (c.password ? '&pw=' + encodeURIComponent(c.password) : '');
+  }
+  async function itemId(scene, source) { try { return (await obs.call('GetSceneItemId', { sceneName: scene, sourceName: source })).sceneItemId; } catch (e) { return null; } }
+  async function buildScene() {
+    if (!obs || !obs.connected) throw new Error('Connect to OBS first (Setup → 1).');
+    const scene = cfg.sceneName;
+    const { scenes } = await obs.call('GetSceneList');
+    if (!scenes.some((s) => s.sceneName === scene)) await obs.call('CreateScene', { sceneName: scene });
+    const { inputs } = await obs.call('GetInputList');
+    for (const layer of ['bg', 'fg']) {
+      const name = LAYER_NAMES[layer];
+      const settings = { is_local_file: false, url: layerUrl(layer), width: cfg.canvas.w, height: cfg.canvas.h, fps_custom: false, css: '', reroute_audio: false, shutdown: false, restart_when_active: false };
+      if (inputs.some((i) => i.inputName === name)) await obs.call('SetInputSettings', { inputName: name, inputSettings: settings });
+      else await obs.call('CreateInput', { sceneName: scene, inputName: name, inputKind: 'browser_source', inputSettings: settings });
+      let id = await itemId(scene, name);
+      if (id == null) id = (await obs.call('CreateSceneItem', { sceneName: scene, sourceName: name })).sceneItemId;
+      await obs.call('SetSceneItemTransform', { sceneName: scene, sceneItemId: id, sceneItemTransform: { positionX: cfg.offset.x, positionY: cfg.offset.y, scaleX: 1, scaleY: 1, rotation: 0, alignment: 5, boundsType: 'OBS_BOUNDS_NONE', cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } });
+      await obs.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: id, sceneItemEnabled: true });
+      await obs.call('SetSceneItemLocked', { sceneName: scene, sceneItemId: id, sceneItemLocked: true }).catch(() => {});
+    }
+    lastObsSig = ''; await applyObsZones();
+  }
+  $('#buildScene').onclick = () => buildScene().then(() => show('#buildMsg', 'LED scene "' + cfg.sceneName + '" is ready. Now send it to the LED monitor (step 4).')).catch((e) => show('#buildMsg', e.message, true));
+
+  // Place OBS sources (camera, NDI, media, scenes) into their zones, keep frames on top.
+  let applying = false, applyAgain = false;
+  async function applyObsZones() {
+    if (!obs || !obs.connected) return;
+    if (applying) { applyAgain = true; return; }
+    applying = true;
+    try {
+      const scene = cfg.sceneName;
+      let list; try { list = (await obs.call('GetSceneItemList', { sceneName: scene })).sceneItems; } catch (e) { return; }
+      const zones = LZ.computeZones(cfg);
+      const items = cfg.obsItems = cfg.obsItems || {};
+      const layerNames = Object.values(LAYER_NAMES), used = new Set();
+      for (const [k] of ZONES) {
+        const z = cfg.zones[k];
+        let want = z.mode === 'obs' && z.obsSource ? z.obsSource : null;
+        if (isFeed(want) && PLUGIN) want = FEEDS[want]; // the plugin draws the live Program / Preview itself
+        else if (isFeed(want)) {
+          // show whatever scene is in Program (or Preview); never the LED scene itself (that would loop)
+          const feed = want === PREVIEWF ? (previewScene || programScene) : programScene;
+          want = feed && feed !== scene ? feed : (items[k] && (list.find((i) => i.sceneItemId === items[k]) || {}).sourceName) || null;
+        }
+        if (!want) { delete items[k]; continue; }
+        // reuse this zone's item, or any spare item of that source, before creating a new one
+        let it = list.find((i) => i.sceneItemId === items[k] && i.sourceName === want && !used.has(i.sceneItemId))
+          || list.find((i) => i.sourceName === want && !used.has(i.sceneItemId) && !Object.values(items).includes(i.sceneItemId))
+          || list.find((i) => i.sourceName === want && !used.has(i.sceneItemId));
+        if (!it) {
+          try { const id = (await obs.call('CreateSceneItem', { sceneName: scene, sourceName: want })).sceneItemId; it = { sceneItemId: id, sourceName: want }; list.push(it); }
+          catch (e) { zmsg(k, 'Could not add "' + want + '": ' + e.message, true); delete items[k]; continue; }
+        }
+        items[k] = it.sceneItemId; used.add(it.sceneItemId);
+        await placeItem(scene, it.sceneItemId, zones[k].inner, z.fit, k);
+      }
+      // hide (never delete) sources that are not in a zone right now, so cameras/NDI keep their settings
+      for (const i of list) if (!layerNames.includes(i.sourceName) && !used.has(i.sceneItemId))
+        await obs.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: i.sceneItemId, sceneItemEnabled: false }).catch(() => {});
+      // order: background bottom, frames top
+      list = (await obs.call('GetSceneItemList', { sceneName: scene })).sceneItems;
+      const bg = list.find((i) => i.sourceName === LAYER_NAMES.bg), fg = list.find((i) => i.sourceName === LAYER_NAMES.fg);
+      if (bg) await obs.call('SetSceneItemIndex', { sceneName: scene, sceneItemId: bg.sceneItemId, sceneItemIndex: 0 });
+      if (fg) await obs.call('SetSceneItemIndex', { sceneName: scene, sceneItemId: fg.sceneItemId, sceneItemIndex: list.length - 1 });
+      LS.set(LZ.SLOT, cfg);
+    } finally {
+      applying = false;
+      if (applyAgain) { applyAgain = false; applyObsZones(); }
+    }
+  }
+  async function placeItem(scene, id, rect, fit, k, tries) {
+    tries = tries || 0;
+    const tr = (await obs.call('GetSceneItemTransform', { sceneName: scene, sceneItemId: id })).sceneItemTransform;
+    const r = { x: rect.x + cfg.offset.x, y: rect.y + cfg.offset.y, w: rect.w, h: rect.h };
+    const t = LZ.fitTransform(tr.sourceWidth, tr.sourceHeight, r, fit);
+    if (!t) { // source has no size yet (camera starting, NDI connecting) – try again shortly
+      if (tries < 20) setTimeout(() => placeItem(scene, id, rect, fit, k, tries + 1).catch(() => {}), 1000);
+      else zmsg(k, 'Source has no picture yet. Check it is working, then press ↻.', true);
+      return;
+    }
+    await obs.call('SetSceneItemTransform', { sceneName: scene, sceneItemId: id, sceneItemTransform: t });
+    await obs.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: id, sceneItemEnabled: true });
+  }
+
+  // ---------- creating sources that belong to the LED wall ----------
+  async function newSource(type, k, path) {
+    if (!obs || !obs.connected) return zmsg(k, 'Connect to OBS first (Setup tab).', true);
+    const zn = { left: 'Left', center: 'Centre', right: 'Right' }[k];
+    let kind, settings = {}, name;
+    if (type === 'camera') { kind = kinds.find((x) => /^(dshow_input|av_capture_input|v4l2_input)$/.test(x)) || 'dshow_input'; name = 'LED ' + zn + ' Camera'; }
+    if (type === 'ndi') { if (!kinds.includes('ndi_source')) return zmsg(k, 'NDI needs the DistroAV plugin. Install it from the OBS plugin site, restart OBS, then try again.', true); kind = 'ndi_source'; name = 'LED ' + zn + ' NDI'; }
+    if (type === 'media') { if (!path) return zmsg(k, 'Type the video file path first.', true); kind = 'ffmpeg_source'; name = 'LED ' + zn + ' Media'; settings = { local_file: path.replace(/^"(.*)"$/, '$1'), looping: true, restart_on_activate: false, close_when_inactive: false }; }
+    const existing = (await obs.call('GetInputList')).inputs.map((i) => i.inputName);
+    let n = name, i = 2; while (existing.includes(n)) n = name + ' ' + i++;
+    try {
+      const r = await obs.call('CreateInput', { sceneName: cfg.sceneName, inputName: n, inputKind: kind, inputSettings: settings });
+      const z = cfg.zones[k]; z.mode = 'obs'; z.obsSource = n; z.lastMedia = 'obs';
+      cfg.obsItems[k] = r.sceneItemId;
+      await refreshSources(); lastObsSig = ''; changed({ now: true });
+      zmsg(k, type === 'camera' ? '"' + n + '" created. In OBS, double-click it in the LED scene to pick the camera device.' : type === 'ndi' ? '"' + n + '" created. Press Scan to pick the NDI sender.' : '"' + n + '" created.');
+      if (type === 'ndi') setTimeout(() => scanNdi(k), 800);
+    } catch (e) { zmsg(k, (/scene/i.test(e.message) ? 'Build the LED scene first (Setup → 3). ' : '') + e.message, true); }
+  }
+  async function scanNdi(k) {
+    const z = cfg.zones[k], sel = $('[data-ndisender="' + k + '"]');
+    try {
+      const r = await obs.call('GetInputPropertiesListPropertyItems', { inputName: z.obsSource, propertyName: 'ndi_source_name' });
+      const cur = (await obs.call('GetInputSettings', { inputName: z.obsSource })).inputSettings.ndi_source_name || '';
+      sel.innerHTML = '<option value="">— choose —</option>' + (r.propertyItems || []).map((p) => '<option' + (p.itemValue === cur ? ' selected' : '') + ' value="' + esc(p.itemValue) + '">' + esc(p.itemName) + '</option>').join('');
+      zmsg(k, (r.propertyItems || []).length ? 'Found ' + r.propertyItems.length + ' NDI sender(s).' : 'No NDI senders found on the network yet.', !(r.propertyItems || []).length);
+    } catch (e) { zmsg(k, e.message, true); }
+  }
+
+  // ---------- outputs ----------
+  async function openProjector(windowed) {
+    if (!obs || !obs.connected) throw new Error('Connect to OBS first.');
+    const scene = cfg.sceneName;
+    const { scenes } = await obs.call('GetSceneList');
+    if (!scenes.some((s) => s.sceneName === scene)) await buildScene();
+    const req = { sourceName: scene };
+    if (!windowed) { const m = $('#monSel').value; if (m === '') throw new Error('No monitor chosen.'); req.monitorIndex = +m; }
+    await obs.call('OpenSourceProjector', req);
+  }
+  $('#openOutput').onclick = () => openProjector(false).then(() => show('#outMsg', 'LED output is on monitor ' + (+$('#monSel').value + 1) + '. To close it, right-click the projector → Close, or press Esc on it.')).catch((e) => show('#outMsg', e.message, true));
+  $('#openWindow').onclick = () => openProjector(true).then(() => show('#outMsg', 'Opened in a window.')).catch((e) => show('#outMsg', e.message, true));
+  $('#btnOutput').onclick = () => { if (!obs || !obs.connected) { $('[data-tab=setup]').click(); return; } openProjector(false).catch((e) => { $('[data-tab=setup]').click(); show('#outMsg', e.message, true); }); };
+
+  const NDI_FILTER = 'LED Zones NDI Output';
+  $('#ndiOn').onclick = async () => {
+    try {
+      if (!obs || !obs.connected) throw new Error('Connect to OBS first.');
+      const s = { ndi_filter_ndiname: cfg.ndi.outputName || 'LED Wall' };
+      try { await obs.call('GetSourceFilter', { sourceName: cfg.sceneName, filterName: NDI_FILTER }); await obs.call('SetSourceFilterSettings', { sourceName: cfg.sceneName, filterName: NDI_FILTER, filterSettings: s }); }
+      catch (e) { await obs.call('CreateSourceFilter', { sourceName: cfg.sceneName, filterName: NDI_FILTER, filterKind: 'ndi_filter', filterSettings: s }); }
+      await obs.call('SetSourceFilterEnabled', { sourceName: cfg.sceneName, filterName: NDI_FILTER, filterEnabled: true });
+      show('#ndiMsg', 'Sending "' + s.ndi_filter_ndiname + '" over NDI. Open it in any NDI receiver or processor.');
+    } catch (e) { show('#ndiMsg', e.message + '\nIs DistroAV installed and the LED scene built?', true); }
+  };
+  $('#ndiOff').onclick = () => obs && obs.call('SetSourceFilterEnabled', { sourceName: cfg.sceneName, filterName: NDI_FILTER, filterEnabled: false }).then(() => show('#ndiMsg', 'NDI output stopped.')).catch((e) => show('#ndiMsg', e.message, true));
+
+  // ---------- backup ----------
+  $('#exportBtn').onclick = () => {
+    const data = JSON.stringify({ ledzones: 1, config: cfg, looks }, null, 1);
+    const box = $('#exportBox'); box.classList.remove('hide'); box.value = data; box.select();
+    $('#importPasteRow').classList.remove('hide');
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'led-zones-settings.json'; a.click(); } catch (e) {}
+  };
+  function importData(text) {
+    try { const d = JSON.parse(text); cfg = LZ.normalizeConfig(d.config || d); if (Array.isArray(d.looks)) { looks = d.looks; saveLooks(); } changed({ now: true }); renderLooks(); show('#connMsg', 'Settings imported.'); }
+    catch (e) { show('#connMsg', 'That is not a valid settings file.', true); }
+  }
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importData(String(r.result)); r.readAsText(f); e.target.value = ''; };
+  $('#importPaste').onclick = () => importData($('#exportBox').value);
+  $('#resetBtn').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click again to reset'; return; }
+    const keep = { lyrics: cfg.lyrics, obsItems: cfg.obsItems }; cfg = LZ.normalizeConfig(keep); delete b.dataset.sure; b.textContent = 'Reset all'; changed({ now: true }); };
+
+  // ---------- render ----------
+  function renderAll() {
+    syncAll(document.querySelector('#tab-lyrics')); syncAll(document.querySelector('#tab-design')); syncAll(document.querySelector('#tab-setup'));
+    renderQuickZones(); renderLyrics(); renderZones(); renderDesign(); renderCanvasInfo();
+  }
+
+  // workspace modes (plugin only)
+  function renderWorkspace(mode) { $$('#wsModes [data-ws]').forEach((b) => b.classList.toggle('on', b.dataset.ws === mode)); }
+  $$('#wsModes [data-ws]').forEach((b) => b.onclick = () => obs && obs.call('GazSetWorkspace', { mode: b.dataset.ws }).then((d) => renderWorkspace(d.mode)).catch((e) => show('#buildMsg', e.message, true)));
+
+  // init
+  bindAll(document);
+  renderLayouts(); setupDesign(); buildZoneCards(); buildCats(); renderLooks();
+  $('#preview').src = 'display.html?layer=all&preview=1';
+  { const w = LZ.detectWeak(); if (w) $('#perfNote').textContent = (w === 'lite' ? 'OBS is drawing without a graphics card here, so Automatic uses the lightest setting.' : 'This looks like a laptop or older PC, so Automatic uses the smooth setting.') + ' Videos, lyrics, camera and text stay sharp.'; }
+  $('#preview').onload = () => push();
+  cfg.lyrics.gaz.on = false; // until GazPresenter answers again
+  renderAll(); openBgEditor(); openTplEditor();
+  connect(false);
+  Gaz.find();
+  window.LedControl = { getConfig: () => cfg, connect, applyObsZones, Gaz };
+})();
+</script>
+</body>
+</html>

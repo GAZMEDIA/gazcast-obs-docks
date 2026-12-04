@@ -1,0 +1,6 @@
+# build output and downloaded OBS dependencies
+/.deps/
+/build_*/
+/release/
+*.lock.json
+/cmake/.CMakeBuildNumber

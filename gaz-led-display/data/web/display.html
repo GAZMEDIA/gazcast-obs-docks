@@ -1,0 +1,360 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>LED Zones display</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; }
+  body { background: transparent; }
+  body.opaque { background: #000; }
+  #root { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+  #bgwrap, #panels, #fg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #bgcanvas, #bgvideo, #bgimage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #bgvideo, #bgimage { display: none; }
+  .panel { position: absolute; overflow: hidden; }
+  .spot { position: absolute; left: 50%; top: -18%; width: 90%; aspect-ratio: 1 / 0.8; transform: translateX(-50%);
+          border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
+          animation: spotPulse calc(6s / var(--speed)) ease-in-out infinite; }
+  .light .spot { mix-blend-mode: normal; }
+  @keyframes spotPulse { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
+  .content { position: absolute; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .content img.fill, .content video.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .logo { max-height: 70%; object-fit: contain; animation: logoFloat calc(8s / var(--speed)) ease-in-out infinite; }
+  @keyframes logoFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1.2%) scale(1.015); } }
+  .title { font-weight: 800; text-align: center; line-height: 1.05; letter-spacing: .04em; padding: 0 6%; word-break: break-word; }
+  .subtitle { font-weight: 500; text-align: center; letter-spacing: .25em; text-transform: uppercase; margin-top: .6em; opacity: .9; padding: 0 6%; }
+  .under { font-weight: 700; text-align: center; letter-spacing: .12em; margin-top: 4%; padding: 0 6%; }
+  .content canvas.tpl { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lyrics { font-weight: 700; line-height: 1.25; max-width: 92%; box-sizing: border-box; word-break: break-word; }
+  .lyrics.fade { animation: lyrIn .35s ease-out; }
+  @keyframes lyrIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+                 font: 600 22px/1.4 system-ui, sans-serif; color: #9fb; border: 3px dashed rgba(160,255,200,.6);
+                 background: repeating-linear-gradient(45deg, rgba(0,0,0,.55) 0 18px, rgba(20,40,30,.55) 18px 36px); }
+  .sweep { animation: sweep calc(9s / var(--speed)) linear infinite; }
+  .sweep.b { animation-delay: calc(-4.5s / var(--speed)); }
+  /* no graphics card: the moving glow is blurred again on every frame, so it goes */
+  body.lite .sweep { filter: none; }
+  @keyframes sweep { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+  .shine { animation: shine calc(7s / var(--speed)) ease-in-out infinite; }
+  @keyframes shine { 0% { transform: translateX(-60%); } 55%,100% { transform: translateX(160%); } }
+  .tab { animation: tabGlow calc(3s / var(--speed)) ease-in-out infinite; }
+  @keyframes tabGlow { 0%,100% { opacity: .85; } 50% { opacity: 1; } }
+  #status { position: fixed; right: 8px; bottom: 8px; font: 12px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.6);
+            padding: 4px 8px; border-radius: 4px; display: none; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="bgwrap">
+    <canvas id="bgcanvas"></canvas>
+    <video id="bgvideo" autoplay loop muted playsinline></video>
+    <img id="bgimage" alt="">
+  </div>
+  <div id="panels"></div>
+  <svg id="fg" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+<div id="status"></div>
+<script src="shared.js"></script>
+<script src="backgrounds.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LZ = window.LedZones;
+  const q = new URLSearchParams(location.search);
+  const LAYER = q.get('layer') || 'all';            // bg | fg | all
+  const IN_OBS = !!window.obsstudio;
+  const PREVIEW = !IN_OBS || q.get('preview') === '1';
+  const root = document.getElementById('root');
+  const panelsEl = document.getElementById('panels');
+  const fg = document.getElementById('fg');
+  const canvas = document.getElementById('bgcanvas');
+  const bgVideo = document.getElementById('bgvideo');
+  const bgImage = document.getElementById('bgimage');
+  const statusEl = document.getElementById('status');
+
+  let cfg = LZ.defaultConfig();
+  try { const s = localStorage.getItem(LZ.SLOT); if (s) cfg = LZ.normalizeConfig(JSON.parse(s)); } catch (e) {}
+  if (q.get('config')) { try { cfg = LZ.normalizeConfig(JSON.parse(q.get('config'))); } catch (e) {} }
+
+  // how hard the wall works: smaller, slower animated backgrounds on laptops and PCs without a graphics card
+  const weak = q.get('weak') || LZ.detectWeak();
+  let RES = 1;   // canvas pixels per wall pixel
+  function applyPerf() {
+    const mode = LZ.perfMode(cfg, weak);
+    const P = LZ.PERF[mode][PREVIEW ? 'preview' : 'output'];
+    document.body.classList.toggle('lite', mode === 'lite');
+    window.LedBackgrounds.setFps(P.fps);
+    RES = P.scale;
+  }
+
+  const showBg = LAYER !== 'fg', showFg = LAYER !== 'bg';
+  document.getElementById('bgwrap').style.display = showBg ? '' : 'none';
+  panelsEl.style.display = showBg ? '' : 'none';
+  fg.style.display = showFg ? '' : 'none';
+
+  // ---------- helpers ----------
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function rgba(hex, a) {
+    let h = String(hex || '#000').replace('#', '');
+    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    const n = parseInt(h.slice(0, 6), 16) || 0;
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function fontStack(f) { return '"' + f + '", "Segoe UI", "Montserrat", Arial, sans-serif'; }
+  function emblemUrl() { return 'assets/emblem.svg'; }
+
+  // ---------- scaling to the window ----------
+  function fit() {
+    const W = +cfg.canvas.w, H = +cfg.canvas.h;
+    root.style.width = W + 'px'; root.style.height = H + 'px';
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    const ox = (window.innerWidth - W * s) / 2, oy = (window.innerHeight - H * s) / 2;
+    root.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+
+  // ---------- background ----------
+  const bgRenderer = new window.LedBackgrounds.Renderer(canvas);
+  function applyBackground() {
+    const th = cfg.theme;
+    canvas.width = Math.max(16, Math.round(+cfg.canvas.w * RES)); canvas.height = Math.max(9, Math.round(+cfg.canvas.h * RES));
+    const isFile = th.background === '_video' || th.background === '_image';
+    bgRenderer.set(isFile ? 'solid' : th.background, th, th.bgParams, cfg.customTemplates);
+    canvas.style.opacity = isFile ? 1 : th.bgIntensity / 100;
+    const vid = th.background === '_video' && th.bgVideo ? LZ.toUrl(th.bgVideo) : '';
+    if (vid) { if (bgVideo.getAttribute('src') !== vid) { bgVideo.src = vid; bgVideo.play().catch(() => {}); } bgVideo.style.display = 'block'; }
+    else { bgVideo.style.display = 'none'; if (bgVideo.getAttribute('src')) { bgVideo.removeAttribute('src'); bgVideo.load(); } }
+    const img = th.background === '_image' && th.bgImage ? LZ.toUrl(th.bgImage) : '';
+    if (img) { if (bgImage.getAttribute('src') !== img) bgImage.src = img; bgImage.style.display = 'block'; }
+    else bgImage.style.display = 'none';
+    bgVideo.style.opacity = bgImage.style.opacity = (th.bgIntensity / 100);
+  }
+
+  // ---------- zone content (bg layer) ----------
+  const zoneSig = {}, zoneRenderers = {};
+  function contentHtml(z, r, th, key) {
+    const textCol = th.text, glow = th.glow / 100;
+    const shadow = th.mode === 'light'
+      ? '0 2px 10px ' + rgba(th.accent, .25 * glow)
+      : '0 0 ' + (18 * glow) + 'px ' + rgba(th.accent, .85 * glow) + ', 0 0 ' + (50 * glow) + 'px ' + rgba(th.accent, .45 * glow);
+    const scale = (z.textScale || 100) / 100;
+    const titlePx = Math.max(12, Math.min(r.w * 0.11, r.h * 0.16) * scale);
+    const font = 'font-family:' + esc(fontStack(th.font)) + ';color:' + esc(textCol) + ';';
+    const imgShadow = th.mode === 'light' ? 'drop-shadow(0 6px 18px ' + rgba('#000', .18) + ')'
+      : 'drop-shadow(0 0 ' + (14 * glow) + 'px ' + rgba(th.accent, .7 * glow) + ')';
+    switch (z.mode) {
+      case 'logo': {
+        const src = z.image ? LZ.toUrl(z.image) : emblemUrl();
+        const w = Math.max(10, Math.min(100, z.logoScale || 80));
+        let h = '<img class="logo" src="' + esc(src) + '" style="width:' + w + '%;filter:' + imgShadow + '">';
+        if (z.title) h += '<div class="under" style="' + font + 'font-size:' + (titlePx * 0.55) + 'px;text-shadow:' + shadow + '">' + esc(z.title) + '</div>';
+        return h;
+      }
+      case 'title': {
+        let h = '';
+        if (z.image) h += '<img class="logo" src="' + esc(LZ.toUrl(z.image)) + '" style="width:' + Math.min(60, z.logoScale || 30) + '%;max-height:35%;margin-bottom:3%;filter:' + imgShadow + '">';
+        h += '<div class="title" style="' + font + 'font-size:' + titlePx + 'px;text-shadow:' + shadow + '">' + esc(z.title).replace(/\n/g, '<br>') + '</div>';
+        if (z.subtitle) h += '<div class="subtitle" style="' + font + 'font-size:' + (titlePx * 0.28) + 'px;color:' + esc(th.accent) + '">' + esc(z.subtitle) + '</div>';
+        return h;
+      }
+      case 'image': {
+        if (!z.image) return PREVIEW ? '<div class="placeholder">Choose an image</div>' : '';
+        const of = z.fit === 'stretch' ? 'fill' : z.fit;
+        return '<img class="fill" src="' + esc(LZ.toUrl(z.image)) + '" style="object-fit:' + of + '">';
+      }
+      case 'video': {
+        if (!z.video) return PREVIEW ? '<div class="placeholder">Choose a video file</div>' : '';
+        const of = z.fit === 'stretch' ? 'fill' : z.fit;
+        return '<video class="fill" src="' + esc(LZ.toUrl(z.video)) + '" autoplay loop muted playsinline style="object-fit:' + of + '"></video>';
+      }
+      case 'template':
+        return '<canvas class="fill tpl" width="' + Math.max(8, Math.round(r.w * RES)) + '" height="' + Math.max(8, Math.round(r.h * RES)) + '"></canvas>';
+      case 'lyrics': {
+        const L = cfg.lyrics, lines = LZ.lyricsFor(cfg, key);
+        const px = Math.max(10, Math.min(r.w * 0.085, r.h * 0.1) * (L.size / 100));
+        const sh = L.shadow ? (th.mode === 'light' && L.color !== '#ffffff' ? '0 2px 8px rgba(0,0,0,.25)' : '0 2px 6px rgba(0,0,0,.85), 0 0 24px ' + rgba(th.accent, .5 * glow)) : 'none';
+        const box = L.box ? 'background:' + rgba(L.boxColor, L.boxOpacity / 100) + ';padding:.35em .6em;border-radius:.3em;' : '';
+        const html = lines.map((l, i) => '<div' + (L.highlight && i === 0 ? ' style="color:' + esc(L.highlight) + '"' : '') + '>' + esc(L.uppercase ? l.toUpperCase() : l) + '</div>').join('');
+        return '<div class="lyrics' + (L.fade ? ' fade' : '') + '" style="font-family:' + esc(fontStack(L.font)) + ';font-size:' + px + 'px;color:' + esc(L.color) +
+          ';text-align:' + esc(L.align) + ';text-shadow:' + sh + ';' + box + '">' + html + '</div>';
+      }
+      case 'obs':
+        return PREVIEW ? '<div class="placeholder">OBS source<br>' + esc(z.obsSource === '__program__' ? 'Live Program feed' : z.obsSource === '__preview__' ? 'Preview feed' : (z.obsSource || '(none chosen)')) + '</div>' : '';
+      default: return '';
+    }
+  }
+
+  function renderPanels(zones) {
+    const th = cfg.theme, L = cfg.layout;
+    document.body.classList.toggle('light', th.mode === 'light');
+    for (const key of ['left', 'center', 'right']) {
+      const r = zones[key], z = cfg.zones[key];
+      let p = document.getElementById('panel-' + key);
+      if (!p) {
+        p = document.createElement('div'); p.className = 'panel'; p.id = 'panel-' + key;
+        p.innerHTML = '<div class="spot"></div><div class="content"></div>';
+        panelsEl.appendChild(p);
+      }
+      Object.assign(p.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', borderRadius: L.radius + 'px',
+        background: rgba(th.panel, (z.panelOpacity == null ? 70 : z.panelOpacity) / 100) });
+      const spot = p.querySelector('.spot');
+      const showSpot = z.spotlight && z.mode !== 'obs';
+      spot.style.display = showSpot ? '' : 'none';
+      spot.style.background = th.mode === 'light'
+        ? 'radial-gradient(closest-side, ' + rgba(th.edge1, .35) + ', ' + rgba(th.edge1, .12) + ' 45%, transparent 75%)'
+        : 'radial-gradient(closest-side, rgba(255,255,255,.95), ' + rgba(th.edge1, .55) + ' 22%, ' + rgba(th.edge1, .15) + ' 50%, transparent 75%)';
+      const c = p.querySelector('.content');
+      const ins = +L.border + +L.inset;
+      Object.assign(c.style, { left: ins + 'px', top: ins + 'px', width: r.inner.w + 'px', height: r.inner.h + 'px', borderRadius: r.innerRadius + 'px' });
+      const extra = z.mode === 'lyrics' ? [cfg.lyrics.font, cfg.lyrics.size, cfg.lyrics.color, cfg.lyrics.highlight, cfg.lyrics.uppercase, cfg.lyrics.align, cfg.lyrics.box, cfg.lyrics.boxColor, cfg.lyrics.boxOpacity, cfg.lyrics.shadow, cfg.lyrics.fade, LZ.lyricsFor(cfg, key)]
+        : z.mode === 'template' ? [cfg.customTemplates[z.template], th.edge1, th.edge2, th.base, th.base2] : [];
+      const sig = JSON.stringify([z, r.inner.w, r.inner.h, th.mode, th.accent, th.text, th.font, th.glow, PREVIEW, RES, extra]);
+      if (zoneSig[key] !== sig) {
+        zoneSig[key] = sig;
+        if (zoneRenderers[key]) { zoneRenderers[key].stop(); delete zoneRenderers[key]; }
+        c.innerHTML = contentHtml(z, r.inner, th, key);
+        const cv = c.querySelector('canvas.tpl');
+        if (cv) { const zr = new window.LedBackgrounds.Renderer(cv); zr.set(z.template, th, z.tplParams, cfg.customTemplates); zr.start(); zoneRenderers[key] = zr; }
+        const ly = c.querySelector('.lyrics');
+        if (ly) { let fs = parseFloat(ly.style.fontSize); while ((ly.scrollHeight > c.clientHeight * 0.92 || ly.scrollWidth > c.clientWidth) && fs > 10) { fs *= 0.92; ly.style.fontSize = fs + 'px'; } }
+      }
+    }
+  }
+
+  // ---------- frames (fg layer) ----------
+  function roundedRectPath(x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    return 'M' + (x + r) + ',' + y + 'H' + (x + w - r) + 'A' + r + ',' + r + ' 0 0 1 ' + (x + w) + ',' + (y + r) +
+      'V' + (y + h - r) + 'A' + r + ',' + r + ' 0 0 1 ' + (x + w - r) + ',' + (y + h) +
+      'H' + (x + r) + 'A' + r + ',' + r + ' 0 0 1 ' + x + ',' + (y + h - r) + 'V' + (y + r) + 'A' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + y + 'Z';
+  }
+
+  function renderFrames(zones) {
+    const th = cfg.theme, L = cfg.layout, W = +cfg.canvas.w, H = +cfg.canvas.h;
+    const b = Math.max(0, +L.border), glow = th.glow / 100, light = th.mode === 'light';
+    fg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    fg.setAttribute('width', W); fg.setAttribute('height', H);
+    let defs = '<defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="' + Math.max(1, (b * 1.4 + 6) * glow) + '"/></filter>' +
+      '<linearGradient id="shineg" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity="' + (light ? .35 : .16) + '"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+    let body = '';
+    for (const key of ['left', 'center', 'right']) {
+      const r = zones[key], z = cfg.zones[key], ri = r.inner;
+      defs += '<linearGradient id="edge-' + key + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + esc(th.edge1) + '"/><stop offset=".5" stop-color="' + esc(th.edge2) + '"/><stop offset="1" stop-color="' + esc(th.edge1) + '"/></linearGradient>';
+      defs += '<clipPath id="clip-' + key + '"><path d="' + roundedRectPath(r.x, r.y, r.w, r.h, L.radius) + '"/></clipPath>';
+      // round the corners of live OBS sources sitting under this layer
+      if (z.mode === 'obs' && r.innerRadius > 0) {
+        body += '<path fill-rule="evenodd" fill="' + esc(th.panel) + '" d="M' + ri.x + ',' + ri.y + 'h' + ri.w + 'v' + ri.h + 'h' + (-ri.w) + 'Z ' + roundedRectPath(ri.x, ri.y, ri.w, ri.h, r.innerRadius) + '"/>';
+      }
+      if (th.shine) {
+        body += '<g clip-path="url(#clip-' + key + ')"><g class="shine" style="animation-delay:' + (-({ left: 0, center: 2.3, right: 4.6 }[key]) / (th.speed / 100)) + 's">' +
+          '<rect x="' + r.x + '" y="' + (r.y - r.h) + '" width="' + (r.w * 0.35) + '" height="' + (r.h * 3) + '" fill="url(#shineg)" transform="rotate(20 ' + (r.x + r.w / 2) + ' ' + (r.y + r.h / 2) + ')"/></g></g>';
+      }
+      if (b > 0) {
+        const fx = r.x + b / 2, fy = r.y + b / 2, fw = r.w - b, fh = r.h - b, fr = Math.max(0, L.radius - b / 2);
+        const d = roundedRectPath(fx, fy, fw, fh, fr);
+        if (glow > 0) body += '<path d="' + d + '" fill="none" stroke="url(#edge-' + key + ')" stroke-width="' + (b * 1.6) + '" filter="url(#glow)" opacity="' + Math.min(1, (light ? .5 : .95) * glow) + '"/>';
+        body += '<path d="' + d + '" fill="none" stroke="url(#edge-' + key + ')" stroke-width="' + b + '"/>';
+        if (th.sweep) {
+          const sc = light ? '#ffffff' : '#ffffff';
+          for (const cls of ['a', 'b']) {
+            body += '<path class="sweep ' + cls + '" d="' + d + '" pathLength="1000" fill="none" stroke="' + sc + '" stroke-opacity=".9" stroke-width="' + Math.max(1.5, b * 0.8) + '" stroke-linecap="round" stroke-dasharray="70 930"/>';
+            if (glow > 0) body += '<path class="sweep ' + cls + '" d="' + d + '" pathLength="1000" fill="none" stroke="' + esc(th.edge1) + '" stroke-width="' + (b * 3) + '" stroke-dasharray="90 910" filter="url(#glow)" opacity="' + glow + '"/>';
+          }
+        }
+      }
+      if (th.corners) {
+        // geometric chamfered tabs on the top and bottom edges
+        const tw = Math.min(r.w * 0.34, 260), th2 = Math.max(6, b + 5), cx = r.x + r.w / 2, ch = th2;
+        const tab = (y, dir) => 'M' + (cx - tw / 2) + ',' + y + 'L' + (cx + tw / 2) + ',' + y + 'L' + (cx + tw / 2 - ch) + ',' + (y + dir * ch) + 'L' + (cx - tw / 2 + ch) + ',' + (y + dir * ch) + 'Z';
+        body += '<path class="tab" d="' + tab(r.y, 1) + ' ' + tab(r.y + r.h, -1) + '" fill="url(#edge-' + key + ')"/>';
+        if (glow > 0) body += '<path d="' + tab(r.y, 1) + ' ' + tab(r.y + r.h, -1) + '" fill="' + esc(th.edge1) + '" filter="url(#glow)" opacity="' + (0.8 * glow) + '"/>';
+        // corner ticks
+        const k = Math.min(40, r.w * 0.08), o = b + 6;
+        const tick = (x, y, sx, sy) => 'M' + (x + sx * o) + ',' + (y + sy * (o + k)) + 'L' + (x + sx * o) + ',' + (y + sy * o) + 'L' + (x + sx * (o + k)) + ',' + (y + sy * o);
+        body += '<path d="' + tick(r.x, r.y, 1, 1) + tick(r.x + r.w, r.y, -1, 1) + tick(r.x, r.y + r.h, 1, -1) + tick(r.x + r.w, r.y + r.h, -1, -1) +
+          '" fill="none" stroke="' + esc(th.edge2) + '" stroke-width="' + Math.max(2, b * 0.5) + '" opacity=".85"/>';
+      }
+      if (z.caption) {
+        const fs = Math.max(14, Math.min(r.w * 0.06, 42)), pw = Math.min(r.w * 0.8, z.caption.length * fs * 0.68 + fs * 2), ph = fs * 1.9;
+        const px = r.x + (r.w - pw) / 2, py = r.y + r.h - ph - b - Math.max(10, r.h * 0.03), c = ph * 0.35;
+        body += '<path d="M' + (px + c) + ',' + py + 'H' + (px + pw) + 'L' + (px + pw - c) + ',' + (py + ph) + 'H' + px + 'Z" fill="' + rgba(th.panel, .88) + '" stroke="url(#edge-' + key + ')" stroke-width="' + Math.max(2, b * 0.6) + '"/>' +
+          '<text x="' + (r.x + r.w / 2) + '" y="' + (py + ph / 2) + '" dominant-baseline="central" text-anchor="middle" fill="' + esc(th.text) + '" font-family=\'' + esc(fontStack(th.font)) + '\' font-weight="700" letter-spacing="2" font-size="' + fs + '">' + esc(z.caption) + '</text>';
+      }
+    }
+    fg.innerHTML = defs + '</defs>' + body;
+  }
+
+  // ---------- full render ----------
+  let lastBgSig = '';
+  function render() {
+    document.documentElement.style.setProperty('--speed', Math.max(0.05, cfg.theme.speed / 100));
+    document.body.classList.toggle('opaque', showBg);
+    document.body.style.background = showBg ? cfg.theme.base : 'transparent';
+    fit();
+    const zones = LZ.computeZones(cfg);
+    applyPerf();
+    const bgSig = JSON.stringify([cfg.canvas, cfg.theme, cfg.customTemplates[cfg.theme.background], RES]);
+    if (showBg && bgSig !== lastBgSig) { lastBgSig = bgSig; applyBackground(); }
+    if (showBg) renderPanels(zones);
+    if (showFg) renderFrames(zones);
+    // a background that is a video or picture needs no animation loop
+    if (showBg && !['_video', '_image'].includes(cfg.theme.background)) bgRenderer.start(); else bgRenderer.stop();
+  }
+
+  function setConfig(c, from) {
+    cfg = LZ.normalizeConfig(c);
+    try { localStorage.setItem(LZ.SLOT, JSON.stringify(cfg)); } catch (e) {}
+    safeRender();
+  }
+  // one bad setting must never leave the wall blank: try again from the last good one
+  let goodCfg = cfg;
+  function safeRender() {
+    try { render(); goodCfg = cfg; }
+    catch (e) { console.error(e); if (cfg !== goodCfg) { cfg = goodCfg; try { render(); } catch (x) {} } }
+  }
+
+  // ---------- receiving updates ----------
+  // 1) BroadcastChannel / storage (same browser profile, e.g. testing in Chrome)
+  try {
+    const bc = new BroadcastChannel(LZ.APP);
+    bc.onmessage = (e) => { if (e.data && e.data.type === 'config') setConfig(e.data.config, 'bc'); };
+  } catch (e) {}
+  window.addEventListener('message', (e) => { const d = e.data; if (d && d.app === LZ.APP && d.type === 'config') setConfig(d.config, 'post'); });
+  window.addEventListener('storage', (e) => { if (e.key === LZ.SLOT && e.newValue) { try { setConfig(JSON.parse(e.newValue), 'storage'); } catch (x) {} } });
+
+  // 2) obs-websocket (inside OBS, the dock talks to every browser source this way)
+  const wantWs = q.get('preview') !== '1' && (IN_OBS || q.has('host') || q.has('pw') || !!LZ.pluginInfo());
+  function status(t) { if (!PREVIEW) return; statusEl.style.display = t ? 'block' : 'none'; statusEl.textContent = t; }
+  function connectLoop() {
+    const client = LZ.pluginInfo() ? new LZ.PluginClient() : new LZ.ObsClient({ host: q.get('host') || '127.0.0.1', port: +(q.get('port') || 4455), password: q.get('pw') || '', eventSubscriptions: 1 });
+    client.on('CustomEvent', (d) => { if (d && d.app === LZ.APP && d.type === 'config') setConfig(d.config, 'ws'); });
+    client.on('close', () => { status('GAZ LED Display: lost OBS, reconnecting…'); setTimeout(connectLoop, 3000); });
+    const reload = () => client.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT }).then((r) => { if (r && r.slotValue) setConfig(r.slotValue, 'persist'); }).catch(() => {});
+    client.on('resync', reload);
+    client.connect().then(() => {
+      status('');
+      beat(client);
+      return client.call('GetPersistentData', { realm: 'OBS_WEBSOCKET_DATA_REALM_PROFILE', slotName: LZ.SLOT });
+    }).then((r) => { if (r && r.slotValue) setConfig(r.slotValue, 'persist'); })
+      .catch((e) => { status('GAZ LED Display: ' + e.message); if (!client.connected) setTimeout(connectLoop, 3000); });
+  }
+  if (wantWs) connectLoop();
+
+  // tell the plugin this layer is alive; if it stops answering, the plugin reloads it
+  let beatClient = null, beatTimer = 0;
+  function beat(client) {
+    if (!client.plugin || PREVIEW) return;
+    beatClient = client;
+    if (beatTimer) return;
+    const send = () => { if (beatClient && beatClient.connected) beatClient.call('GazHeartbeat', { layer: LAYER }).catch(() => {}); };
+    send(); beatTimer = setInterval(send, 5000);
+  }
+
+  safeRender();
+  window.LedDisplay = { setConfig, getConfig: () => cfg };
+})();
+</script>
+</body>
+</html>
